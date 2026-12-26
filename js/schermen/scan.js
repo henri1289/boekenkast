@@ -67,6 +67,7 @@ function resultaat(ctx) {
     kop[2] = 'Deze titel staat niet in je collectie of wishlist.';
     if (anders.length) { const heb = anders.some(b => b.lijst === 'collectie'); kop.splice(0, 3, 'wens', heb ? 'Waarschijnlijk heb je dit al' : 'Waarschijnlijk op je wishlist', 'De titel komt overeen. Scan de barcode voor zekerheid over de uitgave.'); }
   }
+  else if (status === 'nieuw' && anders.length && anders.every(b => b.lijst === 'wishlist')) kop.splice(0, 3, 'wens', 'Waarschijnlijk op je wishlist', 'De titel komt overeen, maar deze barcode kent de app nog niet.');
   const keer = boeken.filter(b => b.lijst === 'collectie').length;
   if (status === 'heb' && keer > 1) { kop[1] = `Heb je al ${keer} keer`; kop[2] = 'Al deze exemplaren staan in je collectie.'; }
   if (s.net) { kop[1] = s.net === 'wishlist' ? 'Op je wishlist gezet' : 'Toegevoegd aan je collectie'; kop[2] = 'Bewaard op dit toestel.'; }
@@ -86,7 +87,7 @@ function resultaat(ctx) {
     return uit;
   }
 
-  if (anders.length) uit.push(el('section', { class: 'card let' }, el('h3', {}, s.code ? 'Let op: misschien heb je dit al' : 'In je boekenkast'), s.code && mut('Zelfde titel of deel, maar met een andere of geen barcode. Dat kan een andere uitgave of taal zijn.'),
+  if (anders.length) uit.push(el('section', { class: 'card let' }, el('h3', {}, !s.code ? 'In je boekenkast' : anders.every(b => b.lijst === 'wishlist') ? 'Op je wishlist' : 'Let op: misschien heb je dit al'), s.code && mut('Zelfde titel of deel, maar met een andere of geen barcode. Dat kan een andere uitgave of taal zijn.'),
     anders.map(b => [rij(b), s.code && !b.code && knop('Dit is hetzelfde boek: barcode koppelen', () => {
       // Met een barcode kan de app een echte prijs zoeken, dus een schatting mag opnieuw.
       ctx.wijzig(x => wijzigBoek(x, b.id, { code: s.code, ...(b.cover ? {} : { cover: gevonden.cover }), ...(b.bron === 'schatting' ? { waarde: null, bron: '' } : {}), info: false })); ctx.vulExtra(); meld('Barcode gekoppeld.');

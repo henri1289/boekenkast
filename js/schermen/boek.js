@@ -1,6 +1,7 @@
 import { BRONNAAM } from '../prijs.js';
 import { el, knop, kaart, mut, cover, meld, veld, prijsVeld, leesPrijs, bevestigKnop, datumTekst, euro, meervoud } from '../ui.js';
-import { SOORTEN, exemplaren, naam, verwijder, voegExemplaar, voegToe, wijzigBoek, zetGelezen } from '../toestand.js';
+import { leesKaart } from './lezen.js';
+import { SOORTEN, STATEN, exemplaren, naam, verwijder, voegExemplaar, voegToe, wijzigBoek } from '../toestand.js';
 
 /** Samenvatting, bladzijden en jaar. */
 const infoKaart = (b, geprobeerd) => kaart(el('h3', {}, 'Over dit boek'), (b.paginas || b.jaar) && el('p', { class: 'feiten' }, [b.paginas && meervoud(b.paginas, 'pagina', "pagina's"), b.jaar && `uitgegeven in ${b.jaar}`].filter(Boolean).join(' · ')),
@@ -9,12 +10,24 @@ const infoKaart = (b, geprobeerd) => kaart(el('h3', {}, 'Over dit boek'), (b.pag
 function exemplaarKaart(ctx, b) {
   const alle = exemplaren(ctx.t, b);
   return kaart(el('h3', {}, alle.length > 1 ? `Je hebt ${alle.length} exemplaren` : 'Heb je dit boek meer dan één keer?'),
-    alle.length > 1 && alle.map((x, i) => knop([`Exemplaar ${i + 1}${x.id === b.id ? ' (dit)' : ''}`, el('small', {}, [x.gekocht && datumTekst(x.gekocht), x.betaald !== null && euro(x.betaald)].filter(Boolean).join(' · ') || 'Geen datum of prijs')], () => ctx.open(x.id), { class: 'exemplaar', disabled: x.id === b.id })),
+    alle.length > 1 && alle.map((x, i) => knop([`Exemplaar ${i + 1}${x.id === b.id ? ' (dit)' : ''}`, el('small', {}, [x.uitgeleend && `bij ${x.uitgeleend}`, x.gekocht && datumTekst(x.gekocht), x.betaald !== null && euro(x.betaald)].filter(Boolean).join(' · ') || 'Geen datum of prijs')], () => ctx.open(x.id), { class: 'exemplaar', disabled: x.id === b.id })),
     knop('Nog een exemplaar toevoegen', () => { let n; ctx.wijzig(t => { n = voegExemplaar(t, b.id, ctx.vandaag()); }, true); ctx.open(n.id); meld('Exemplaar toegevoegd. Vul in wat je betaalde.'); }, { class: 'link' }));
 }
 
+/** Wie heeft dit exemplaar? Bewaart meteen en hertekent alleen zichzelf. */
+function leenKaart(ctx, id) {
+  const vak = kaart(), zet = wat => { ctx.wijzig(t => wijzigBoek(t, id, wat), true); teken(); };
+  function teken() {
+    const b = ctx.t.boeken.find(x => x.id === id), wie = el('input', { type: 'text', autocomplete: 'off', placeholder: 'Naam' });
+    vak.replaceChildren(...b.uitgeleend ? [el('h3', {}, `Uitgeleend aan ${b.uitgeleend}`), b.uitgeleendOp && mut(`Sinds ${datumTekst(b.uitgeleendOp)}`), knop('Ik heb het terug', () => { zet({ uitgeleend: '', uitgeleendOp: null }); meld('Welkom terug, boek.'); }, { class: 'link' })].filter(Boolean)
+      : [el('h3', {}, 'Uitlenen'), el('form', { class: 'zij', onsubmit: e => { e.preventDefault(); if (!wie.value.trim()) { meld('Vul in aan wie je het uitleent.'); wie.focus(); return; } zet({ uitgeleend: wie.value.trim(), uitgeleendOp: ctx.vandaag() }); } }, veld('Aan wie?', wie), el('button', { class: 'link' }, 'Uitlenen'))]);
+  }
+  teken();
+  return vak;
+}
+
 export function tekenBoek(root, ctx, id) {
-  const nieuw = id === 'nieuw', b = nieuw ? { titel: ctx.titel?.q ?? '', auteurs: '', reeks: '', deel: null, soort: 'boek', betaald: null, waarde: null, bron: '', gekocht: ctx.vandaag(), notitie: '', cover: '', lijst: 'collectie', code: null, paginas: null, jaar: null, synopsis: '' } : ctx.t.boeken.find(x => x.id === id);
+  const nieuw = id === 'nieuw', b = nieuw ? { titel: ctx.titel?.q ?? '', auteurs: '', reeks: '', deel: null, soort: 'boek', betaald: null, waarde: null, bron: '', gekocht: ctx.vandaag(), notitie: '', cover: '', lijst: 'collectie', code: null, paginas: null, jaar: null, synopsis: '', plaats: '', staat: '' } : ctx.t.boeken.find(x => x.id === id);
   if (!b) { ctx.open(null); return; }
   const wens = b.lijst === 'wishlist';
   const inv = (w, eig = {}) => el('input', { type: 'text', autocomplete: 'off', value: w ?? '', ...eig });
@@ -23,6 +36,8 @@ export function tekenBoek(root, ctx, id) {
   const heel = i => (i.value.trim() === '' ? null : /^\d{1,5}$/.test(i.value.trim()) ? Number(i.value) : undefined);
   const meer = el('details', { open: nieuw || !b.titel });
   const soort = el('select', {}, Object.entries(SOORTEN).map(([k, t]) => el('option', { value: k, selected: k === b.soort }, t)));
+  const staat = el('select', {}, Object.entries(STATEN).map(([k, t]) => el('option', { value: k, selected: k === b.staat }, t)));
+  const plaatsen = [...new Set(ctx.t.boeken.map(x => x.plaats).filter(Boolean))].sort(), plaats = inv(b.plaats, { list: 'plaatsen', placeholder: 'Bv. zolder' });
   const bewaar = lijst => () => {
     const betaald = leesPrijs(v.betaald.value), waarde = leesPrijs(v.waarde.value), dt = v.deel.value.trim().replace(',', '.'), deel = dt === '' ? null : Number(dt);
     if (!v.titel.value.trim() && !b.code) { meld('Vul een titel in.'); meer.open = true; v.titel.focus(); return; }
@@ -30,7 +45,7 @@ export function tekenBoek(root, ctx, id) {
     if (v.gekocht.value > ctx.vandaag()) { meld('De aankoopdatum ligt in de toekomst.'); v.gekocht.focus(); return; }
     if (deel !== null && !(deel >= 0 && deel <= 99999)) { meld('Vul bij deel een getal in.'); meer.open = true; v.deel.focus(); return; }
     for (const [i, l] of [[v.paginas, "pagina's"], [v.jaar, 'jaar']]) if (heel(i) === undefined) { meld(`Vul bij ${l} een getal in.`); meer.open = true; i.focus(); return; }
-    const wat = { titel: v.titel.value, auteurs: v.auteurs.value, reeks: v.reeks.value, deel, soort: soort.value, betaald, waarde, notitie: v.notitie.value.trim(), paginas: heel(v.paginas) || null, jaar: heel(v.jaar) || null, synopsis: v.synopsis.value.trim() };
+    const wat = { titel: v.titel.value, auteurs: v.auteurs.value, reeks: v.reeks.value, deel, soort: soort.value, betaald, waarde, notitie: v.notitie.value.trim(), paginas: heel(v.paginas) || null, jaar: heel(v.jaar) || null, synopsis: v.synopsis.value.trim(), plaats: plaats.value.trim(), staat: staat.value };
     if (lijst === 'collectie') wat.gekocht = wens ? ctx.vandaag() : v.gekocht.value || null; else wat.gekocht = null;
     if (waarde !== b.waarde) wat.bron = waarde === null ? '' : 'zelf';
     // Een schatting hangt af van titel en soort: opnieuw bepalen als die wijzigen.
@@ -44,10 +59,6 @@ export function tekenBoek(root, ctx, id) {
   };
   const basis = [veld('Titel', v.titel), veld('Auteur', v.auteurs), el('div', { class: 'breed' }, veld('Reeks', v.reeks), veld('Deel', v.deel)), veld('Soort', soort), el('div', { class: 'twee' }, veld("Pagina's", v.paginas), veld('Jaar', v.jaar)), veld('Samenvatting', v.synopsis)];
   if (!nieuw) meer.append(el('summary', {}, 'Titel, reeks en boekinfo aanpassen'), ...basis);
-  // Meteen bewaren zonder te hertekenen, zodat niet-bewaarde velden blijven staan.
-  let gelezen = b.gelezen;
-  const leesTekst = () => (gelezen ? '✓ Gelezen' : 'Markeer als gelezen');
-  const leesKnop = knop(leesTekst(), () => { gelezen = !gelezen; ctx.wijzig(t => zetGelezen(t, id, gelezen), true); leesKnop.textContent = leesTekst(); leesKnop.setAttribute('aria-pressed', String(gelezen)); leesKnop.classList.toggle('ja', gelezen); }, { class: `link lees${gelezen ? ' ja' : ''}`, 'aria-pressed': String(!!gelezen) });
   let vak = nieuw ? null : infoKaart(b);
   if (!nieuw && !b.info && !b.zoeken) ctx.vulInfo().then(() => {
     const nu = ctx.t.boeken.find(x => x.id === id);
@@ -56,10 +67,10 @@ export function tekenBoek(root, ctx, id) {
   root.append(...[knop('‹ Terug', () => ctx.open(null), { class: 'terug' }),
     el('header', { class: 'kop' }, !nieuw && cover(b), el('div', {}, el('h1', {}, nieuw ? 'Boek toevoegen' : naam(b)), !nieuw && mut(wens ? 'Op je wishlist' : 'In je collectie', b.op && ` sinds ${datumTekst(b.op)}`), b.uitgever && mut(b.uitgever), b.code && mut(`Barcode ${b.code}`))),
     wens && !nieuw && knop('Gekocht', bewaar('collectie'), { class: 'hoofd' }),
-    !wens && !nieuw && leesKnop, !nieuw && vak, !wens && !nieuw && exemplaarKaart(ctx, b),
-    kaart(!nieuw && el('h3', {}, 'Prijs en notitie'), nieuw && basis, el('div', { class: 'twee' }, veld(wens ? 'Prijs in de winkel (€)' : 'Zelf betaald (€)', v.betaald), veld('Waarde (€)', v.waarde)),
+    !wens && !nieuw && leesKaart(ctx, id), !nieuw && vak, !wens && !nieuw && leenKaart(ctx, id), !wens && !nieuw && exemplaarKaart(ctx, b),
+    kaart(!nieuw && el('h3', {}, wens ? 'Prijs en notitie' : 'Prijs, plaats en notitie'), nieuw && basis, el('div', { class: 'twee' }, veld(wens ? 'Prijs in de winkel (€)' : 'Zelf betaald (€)', v.betaald), veld('Waarde (€)', v.waarde)),
       mut(BRONNAAM[b.bron] ? `Waarde: ${BRONNAAM[b.bron]}. Je kunt ze aanpassen.` : 'Laat waarde leeg, dan zoekt of schat de app ze.'),
-      !wens && [veld('Gekocht op', v.gekocht), mut('Weet je het niet meer? Maak de datum leeg, dan telt het boek niet mee in de grafiek.')], veld('Notitie', v.notitie), !nieuw && meer,
+      !wens && [veld('Gekocht op', v.gekocht), mut('Weet je het niet meer? Maak de datum leeg, dan telt het boek niet mee in de grafiek.')], !wens && el('div', { class: 'twee' }, veld('Plaats', plaats), veld('Staat', staat)), el('datalist', { id: 'plaatsen' }, plaatsen.map(p => el('option', { value: p }))), veld('Notitie', v.notitie), !nieuw && meer,
       nieuw ? el('div', { class: 'twee' }, knop('Toevoegen', bewaar('collectie'), { class: 'hoofd' }), knop('Wishlist', bewaar('wishlist'), { class: 'link' })) : knop('Bewaren', bewaar(b.lijst), { class: wens ? 'link' : 'hoofd' })),
     !nieuw && !wens && knop('Naar wishlist verplaatsen', bewaar('wishlist'), { class: 'stil' }),
     !nieuw && bevestigKnop('Verwijderen', () => { ctx.wijzig(t => verwijder(t, id), true); ctx.scan = null; ctx.open(null); meld('Verwijderd.'); }, { class: 'stil weg' })].filter(Boolean));
