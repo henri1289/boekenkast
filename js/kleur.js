@@ -9,11 +9,22 @@ const licht = k => { const [r, g, b] = rgb(k).map(v => { const c = v / 255; retu
 /** Contrast volgens WCAG: 1 is onzichtbaar, 21 is zwart op wit. */
 export const contrast = (a, b) => { const x = licht(a), y = licht(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 export const tekstOp = k => (contrast(k, '#ffffff') >= 4.5 ? '#ffffff' : '#000000');
-/** Schuift een kleur stap voor stap naar wit of zwart tot hij genoeg opvalt tegen de achtergrond. */
+function naarHsl(k) {
+  const [r, g, b] = rgb(k).map(v => v / 255), hi = Math.max(r, g, b), lo = Math.min(r, g, b), l = (hi + lo) / 2, d = hi - lo;
+  if (!d) return [0, 0, l];
+  const h = hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, d / (1 - Math.abs(2 * l - 1)), l];
+}
+function uitHsl(h, s, l) {
+  const f = n => { const x = (n + h / 30) % 12; return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(x - 3, 9 - x, 1)); };
+  return `#${[f(0), f(8), f(4)].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
+}
+/** Maakt een kleur net licht of donker genoeg om op te vallen. De tint blijft dezelfde: donkerrood wordt feller rood, geen wit. */
 function zichtbaar(k, achter, min) {
-  const naar = licht(achter) > 0.18 ? '#000000' : '#ffffff';
-  for (let d = 0; d <= 1; d += 0.05) { const m = meng(k, naar, d); if (contrast(m, achter) >= min) return m; }
-  return naar;
+  if (contrast(k, achter) >= min) return k;
+  const [h, s, l] = naarHsl(k), op = licht(achter) > 0.18 ? -1 : 1;
+  for (let n = l; n > 0 && n < 1; n += op * 0.01) { const m = uitHsl(h, s, n); if (contrast(m, achter) >= min) return m; }
+  return op > 0 ? '#ffffff' : '#000000';
 }
 
 /** Rekent uit twee gekozen kleuren alle kleuren van de app uit, zodat tekst altijd leesbaar blijft. */
@@ -21,9 +32,10 @@ export function thema({ hoofd, tweede }, donker) {
   const card = donker ? '#1e1e20' : '#ffffff', bg = donker ? '#0c0c0d' : '#f3f3f4';
   // In het donker krijgt een (bijna) zwarte kopbalk een tint lichter, anders verdwijnt hij in de achtergrond.
   const hero = donker ? zichtbaar(hoofd, bg, 1.25) : hoofd, heroInk = tekstOp(hero);
-  const sun = contrast(tweede, hero) >= 3 ? tweede : heroInk;
-  // Knoppen en staven: de hoofdkleur als die opvalt op een kaart, anders de tweede.
-  const btn = contrast(hoofd, card) >= 3 ? hoofd : contrast(tweede, card) >= 3 ? tweede : zichtbaar(hoofd, card, 3);
-  const staaf = contrast(tweede, card) >= 3 ? tweede : btn;
-  return { '--hero': hero, '--heroink': heroInk, '--sun': sun, '--sunink': tekstOp(sun), '--btn': btn, '--btnink': tekstOp(btn), '--staaf': staaf, '--accent': zichtbaar(staaf, bg, 4.5) };
+  // Letters en lijnen moeten goed opvallen; een knopvlak mag dichter bij de gekozen kleur blijven, want de tekst erop is leesbaar.
+  const sun = zichtbaar(tweede, hero, 3), vlak = achter => zichtbaar(tweede, achter, 1.25), knop = vlak(hero);
+  const btn = contrast(hoofd, card) >= 3 ? hoofd : vlak(card);
+  // Een lichte tweede kleur valt op een witte kaart weg; dan nemen de staven de hoofdkleur over.
+  const staaf = contrast(tweede, card) >= 3 ? tweede : !donker && contrast(hoofd, card) >= 3 ? hoofd : zichtbaar(tweede, card, 3);
+  return { '--hero': hero, '--heroink': heroInk, '--sun': sun, '--knop': knop, '--knopink': tekstOp(knop), '--btn': btn, '--btnink': tekstOp(btn), '--staaf': staaf, '--accent': zichtbaar(staaf, bg, 4.5) };
 }
