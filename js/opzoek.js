@@ -91,9 +91,13 @@ function uitZoek(d) {
 }
 
 /** Zoekt boeken op titel (en auteur). Dubbels vallen weg; het resultaat met cover blijft. */
-export async function zoekTitel(q, haal) {
+export const zoekTitel = (q, haal) => zoekLijst('q', q, 20, 12, haal);
+/** Zoekt alle boeken van een auteur; een deel van de naam volstaat. */
+export const zoekAuteur = (q, haal) => zoekLijst('author', q, 80, 60, haal);
+
+async function zoekLijst(veld, q, vraag, max, haal) {
   try {
-    const r = await haal(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=20&fields=key,number_of_pages_median,first_publish_year,title,subtitle,author_name,cover_i,publisher,subject`);
+    const r = await haal(`https://openlibrary.org/search.json?${veld}=${encodeURIComponent(q)}&limit=${vraag}&fields=key,number_of_pages_median,first_publish_year,title,subtitle,author_name,cover_i,publisher,subject`);
     if (!r.ok) throw new Error(String(r.status));
     const uniek = new Map();
     for (const d of (await r.json()).docs ?? []) {
@@ -101,7 +105,7 @@ export async function zoekTitel(q, haal) {
       const b = uitZoek(d), k = `${norm(b.titel)}|${norm(b.auteurs.split(',')[0])}`;
       if (!uniek.has(k) || (!uniek.get(k).cover && b.cover)) uniek.set(k, b);
     }
-    const lijst = [...uniek.values()].slice(0, 12);
+    const lijst = [...uniek.values()].slice(0, max);
     return { status: lijst.length ? 'gevonden' : 'onbekend', lijst };
   } catch { return { status: 'offline', lijst: [] }; }
 }

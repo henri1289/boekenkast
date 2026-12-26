@@ -6,6 +6,7 @@ import { laadFotos } from './foto.js';
 import { zoekReeksen } from './inventaire.js';
 import { zoekPrijs } from './prijs.js';
 import { zoekInfo } from './info.js';
+import { startZoek } from './schermen/zoektitel.js';
 import { stopScan, tekenScan } from './schermen/scan.js';
 import { tekenLijst } from './schermen/lijst.js';
 import { tekenBoek } from './schermen/boek.js';
@@ -26,6 +27,7 @@ const ctx = {
   vervang(t) { ctx.t = t; ctx.scan = null; bewaar(); pasToe(t.kleuren); teken(); },
   ga(s) { scherm = s; open = null; if (s === 'Scannen') ctx.scan = ctx.titel = null; teken(); scrollTo(0, 0); },
   open(id) { if (id !== null) plek = scrollY; open = id; teken(); scrollTo(0, id === null ? plek : 0); },
+  naarAuteur(a) { ctx.ga('Scannen'); startZoek(ctx, a, 'auteur'); },
   scanNu() { ctx.ga('Scannen'); $('start-scan').click(); },
   haal: url => fetch(url, { signal: AbortSignal.timeout(8000), credentials: 'omit' }),
   opScan: () => scherm === 'Scannen' && open === null,

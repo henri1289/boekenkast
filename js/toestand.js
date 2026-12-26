@@ -162,3 +162,5 @@ export const filter = (boeken, zoek, soort, lees = 'alles') => {
 const som = (boeken, f) => boeken.reduce((s, b) => s + Math.round((f(b) ?? 0) * 100), 0) / 100;
 export const totalen = boeken => ({ aantal: boeken.length, waarde: som(boeken, b => b.waarde), betaald: som(boeken, b => b.betaald), winkel: som(boeken, b => b.betaald ?? b.waarde),
   zonder: boeken.filter(b => b.waarde === null).length, geschat: boeken.filter(b => b.waarde !== null && b.bron === 'schatting').length, gelezen: boeken.filter(b => b.gelezen).length, onbetaald: boeken.filter(b => b.betaald === null).length });
+/** Boeken van een auteur. Alle ingetikte woorden moeten in de naam staan. */
+export const vanAuteur = (boeken, q) => { const w = norm(q).split(' ').filter(Boolean); return w.length ? boeken.filter(b => w.every(x => norm(b.auteurs).includes(x))) : []; };

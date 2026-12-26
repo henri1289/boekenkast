@@ -1,6 +1,7 @@
+import { norm } from './titel.js';
 import { bundel, naam, reeksen } from './toestand.js';
 
-export const SORTEER = { reeks: 'Per reeks', datum: 'Laatst gekocht', naam: 'Naam A-Z', auteur: 'Auteur A-Z', waarde: 'Hoogste waarde', betaald: 'Meest betaald', paginas: 'Meeste pagina\'s', score: 'Beste score', plaats: 'Per plaats' };
+export const SORTEER = { reeks: 'Per reeks', datum: 'Laatst gekocht', naam: 'Naam A-Z', auteur: 'Per auteur', waarde: 'Hoogste waarde', betaald: 'Meest betaald', paginas: 'Meeste pagina\'s', score: 'Beste score', plaats: 'Per plaats' };
 const MAAND = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 const op = (a, b) => a.localeCompare(b, 'nl', { numeric: true, sensitivity: 'base' });
 const opNaam = (a, b) => op(naam(a.b), naam(b.b));
@@ -31,6 +32,10 @@ export function sorteer(boeken, hoe) {
     return [...r.reeksen.map(g => ({ kop: g.naam, reeks: true, items: g.boeken.map(bij), ontbreekt: g.ontbreekt })), ...(los.length ? [{ kop: r.reeksen.length ? 'Losse boeken' : '', items: los }] : [])];
   }
   const getal = f => (a, b) => (f(b.b) ?? -1) - (f(a.b) ?? -1) || opNaam(a, b);
-  const auteur = x => x.b.auteurs || '\uffff';
-  return [{ kop: '', items: items.sort({ naam: opNaam, auteur: (a, b) => op(auteur(a), auteur(b)) || opNaam(a, b), waarde: getal(b => b.waarde), betaald: getal(b => b.betaald), paginas: getal(b => b.paginas), score: getal(b => b.score) }[hoe]) }];
+  if (hoe === 'auteur') {
+    const g = new Map();
+    for (const x of items.sort(opNaam)) { const a = x.b.auteurs.split(',')[0].trim(), k = norm(a); if (!g.has(k)) g.set(k, { kop: a || 'Onbekende auteur', items: [] }); g.get(k).items.push(x); }
+    return [...g].sort(([a], [b]) => !a - !b || op(a, b)).map(([, x]) => x);
+  }
+  return [{ kop: '', items: items.sort({ naam: opNaam, waarde: getal(b => b.waarde), betaald: getal(b => b.betaald), paginas: getal(b => b.paginas), score: getal(b => b.score) }[hoe]) }];
 }
