@@ -1,7 +1,6 @@
 import { el, knop, meld } from './ui.js';
-import { norm } from './titel.js';
-import { SLEUTEL, exporteer, fotosInGebruik, leeg, lees, verwerkReeksen, wensDelen, wijzigBoek } from './toestand.js';
-import { zoekBoek, zoekTitel } from './opzoek.js';
+import { SLEUTEL, exporteer, fotosInGebruik, leeg, lees, verwerkReeksen, wensDelen, wijzigBoek, zelfdeReeks } from './toestand.js';
+import { zoekBoek } from './opzoek.js';
 import { laadFotos } from './foto.js';
 import { zoekReeksen } from './inventaire.js';
 import { zoekPrijs } from './prijs.js';
@@ -10,7 +9,8 @@ import { startZoek } from './schermen/zoektitel.js';
 import { stopScan, tekenScan } from './schermen/scan.js';
 import { tekenLijst } from './schermen/lijst.js';
 import { tekenBoek } from './schermen/boek.js';
-import { tekenReeks } from './schermen/reeks.js';
+import { zoekDelen } from './delen.js';
+import { taalVanReeks, tekenReeks } from './schermen/reeks.js';
 import { tekenLezen } from './schermen/lezen.js';
 import { pasToe } from './schermen/kleuren.js';
 import { tekenMeer } from './schermen/meer.js';
@@ -53,10 +53,14 @@ const ctx = {
   async wensDelen(voorbeeld, delen) {
     let nieuw = [];
     ctx.wijzig(t => { nieuw = wensDelen(t, voorbeeld, delen, ctx.vandaag()); });
+    // Zoek de echte titels en covers erbij: deel 5 van Discworld heet Sourcery, niet "Discworld 5".
+    const leden = ctx.t.boeken.filter(x => zelfdeReeks(x.reeks, voorbeeld.reeks) && !nieuw.some(n => n.id === x.id)), haal = url => fetch(url, { signal: AbortSignal.timeout(15000), credentials: 'omit' });
+    const r = await zoekDelen({ naam: voorbeeld.reeks, reeksId: leden.find(x => x.reeksId)?.reeksId ?? '', titels: leden.map(x => x.titel), auteurs: voorbeeld.auteurs, bezit: new Set(leden.map(x => x.deel)), taal: taalVanReeks(leden), soort: voorbeeld.soort }, haal).catch(() => ({ delen: [] }));
     for (const w of nieuw) {
-      const { lijst } = await zoekTitel(`${w.reeks} vol ${w.deel}`, ctx.haal), r = lijst.find(x => x.deel === w.deel && norm(x.reeks) === norm(w.reeks)), nu = ctx.t.boeken.find(x => x.id === w.id);
-      if (r && nu && !nu.cover) { wijzigBoek(ctx.t, w.id, { cover: r.cover, werk: r.werk, paginas: nu.paginas ?? r.paginas, jaar: nu.jaar ?? r.jaar }); bewaar(); }
+      const d = r.delen.find(x => x.deel === w.deel), nu = ctx.t.boeken.find(x => x.id === w.id);
+      if (d && nu && nu.titel === w.titel) wijzigBoek(ctx.t, w.id, { titel: d.titel, auteurs: d.auteurs, cover: d.cover, werk: d.werk, reeksNa: true });
     }
+    bewaar();
     await ctx.vulExtra();
   },
   /** Haalt samenvatting, bladzijden en jaar op en vult alleen lege velden. */

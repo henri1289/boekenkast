@@ -7,8 +7,13 @@ const LOS = /^(.*?\p{L}.*?)[\s,:(\-–]+(\d{1,3})\)?$/u;
 const WOORD = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const UITGESCHREVEN = new RegExp(`^(.*?)[\\s,.:;(\\-–]*\\b(vol(?:ume)?\\.?|book|compendium|omnibus|part)\\s+(${WOORD.join('|')})\\b`, 'i');
 
+/** "Mort (Discworld, #4)": de reeks staat tussen haakjes. */
+const HAAKJES = /\S.*\(([^()]*\p{L}[^()]*?)[\s,;:]*(?:#|\b(?:book|vol(?:ume)?|deel|tome|no|nr)\b\.?)\s*(\d{1,3})\)\s*$/iu;
+
 /** Haalt reeks en deelnummer uit een titel. Een los getal achteraan telt alleen met los = true. */
 export function splitsTitel(titel, los = false) {
+  const h = HAAKJES.exec(titel ?? '');
+  if (h) return { reeks: h[1].replace(/\s+(novels?|series|serie)$/i, '').trim(), deel: Number(h[2]) };
   const u = UITGESCHREVEN.exec(titel ?? '');
   // Compendium en omnibus blijven in de reeksnaam: deel 1 daarvan is niet gewoon deel 1.
   if (u && u[1].trim()) return { reeks: `${u[1].trim()}${/^(comp|omni)/i.test(u[2]) ? ` ${u[2]}` : ''}`, deel: WOORD.indexOf(u[3].toLowerCase()) + 1 };

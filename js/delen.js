@@ -1,5 +1,6 @@
 import { zoekTitel } from './opzoek.js';
 import { norm, splitsTitel } from './titel.js';
+import { reeksLeden } from './wikidata.js';
 
 const INV = 'https://inventaire.io/api/entities', OL = 'https://openlibrary.org/search.json';
 const TAAL = { en: 'eng', fr: 'fre', nl: 'dut', ja: 'jpn' };
@@ -17,8 +18,9 @@ async function vanInventaire(reeksId, namen, taal, haal) {
     id = (r.results ?? []).find(x => namen.some(n => kern(n) === kern(x.label)))?.uri;
   }
   if (!id) return [];
-  const delen = ((await json(haal, `${INV}/serie-parts?uri=${encodeURIComponent(id)}`)).parts ?? []).map(p => ({ uri: p.uri, deel: p.ordinal === undefined || p.ordinal === null || p.ordinal === '' ? NaN : Number(p.ordinal) })).filter(p => p.uri && p.deel >= 0 && p.deel < 1000).slice(0, 60);
-  const uit = [];
+  const wd = await reeksLeden(id, haal).catch(() => []), gehad = new Set(wd.map(x => x.deel));
+  const delen = ((await json(haal, `${INV}/serie-parts?uri=${encodeURIComponent(id)}`)).parts ?? []).map(p => ({ uri: p.uri, deel: p.ordinal === undefined || p.ordinal === null || p.ordinal === '' ? NaN : Number(p.ordinal) })).filter(p => p.uri && p.deel >= 0 && p.deel < 1000 && !gehad.has(p.deel)).slice(0, 60);
+  const uit = wd.map(x => ({ deel: x.deel, titel: (taal === 'nl' ? x.nl : '') || x.en || x.nl, en: x.en, werk: x.werk }));
   for (let i = 0; i < delen.length; i += 20) {
     const stuk = delen.slice(i, i + 20), e = (await json(haal, `${INV}/by-uris?uris=${stuk.map(p => encodeURIComponent(p.uri)).join('|')}`)).entities ?? {};
     for (const p of stuk) { const v = e[p.uri], l = v?.labels ?? {}, w = v?.claims?.['wdt:P648']?.find(x => /^OL\d+W$/.test(x)); uit.push({ deel: p.deel, titel: (taal === 'nl' ? l.nl : null) ?? l.en ?? l.mul ?? l.fromclaims ?? l.nl ?? '', en: l.en ?? l.mul ?? l.fromclaims ?? '', werk: w ? `/works/${w}` : '' }); }
@@ -62,7 +64,7 @@ export async function zoekDelen({ naam, reeksId, titels, auteurs, bezit, taal, s
     uit.set(p.deel, { deel: p.deel, titel: genummerd ? b?.titel || p.titel || `${naam} ${p.deel}` : p.titel, auteurs: b?.auteurs || auteurs, cover: b?.cover ?? '', werk: p.werk || b?.werk || '', en: p.en });
   }
   for (const [n, b] of best) if (!uit.has(n)) uit.set(n, { deel: n, titel: b.titel, auteurs: b.auteurs || auteurs, cover: b.cover, werk: b.werk });
-  const delen = [...uit.values()].filter(d => !bezit.has(d.deel)).sort((a, b) => a.deel - b.deel).slice(0, 40);
+  const delen = [...uit.values()].filter(d => !bezit.has(d.deel)).sort((a, b) => a.deel - b.deel).slice(0, 60);
 
   // Covers die nog ontbreken: eerst allemaal samen op werknummer, dan enkele apart op titel.
   const kaal = () => delen.filter(d => !d.cover);

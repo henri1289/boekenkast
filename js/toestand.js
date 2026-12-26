@@ -4,7 +4,10 @@ import { norm } from './titel.js';
 
 export const SLEUTEL = 'boekenkast';
 export const SOORTEN = { boek: 'Boek', manga: 'Manga', comic: 'Comic' };
-export const leeg = () => ({ v: 1, volgend: 1, boeken: [], laatsteBackup: null, leesdoel: null, sinds: 0, stilTot: null, kleuren: null });
+/** Verhoog dit als de herkenning van reeksen beter wordt: boeken zonder reeks of deelnummer worden dan nog eens nagekeken. */
+export const REEKSVERSIE = 2;
+export const leeg = () => ({ v: 1, volgend: 1, boeken: [], laatsteBackup: null, leesdoel: null, sinds: 0, stilTot: null, kleuren: null, reeksVersie: REEKSVERSIE });
+
 export const STATEN = { '': 'Niet ingevuld', nieuw: 'Als nieuw', goed: 'Goed', gebruikt: 'Gebruikt', beschadigd: 'Beschadigd' };
 
 const tekst = (x, max = 500) => (typeof x === 'string' ? x.trim().slice(0, max) : '');
@@ -30,8 +33,9 @@ export function lees(json) {
   const t = JSON.parse(json);
   if (t?.v !== 1 || !Array.isArray(t.boeken) || t.boeken.some(b => !b || typeof b !== 'object')) throw new Error('ongeldig');
   const boeken = t.boeken.map((b, i) => ({ ...maakBoek(b), id: i + 1 }));
+  if ((t.reeksVersie ?? 1) < REEKSVERSIE) for (const b of boeken) if (!b.reeks || (b.reeksId && b.deel === null)) { b.reeksNa = false; if (b.reeksId) b.reeks = b.reeks.replace(/ boeken$/, ''); }
   return { v: 1, volgend: boeken.length + 1, boeken, laatsteBackup: isDag(t.laatsteBackup) ? t.laatsteBackup : null,
-    leesdoel: Number.isInteger(t.leesdoel) && t.leesdoel > 0 && t.leesdoel < 1e4 ? t.leesdoel : null, sinds: Number.isInteger(t.sinds) && t.sinds >= 0 ? t.sinds : 1, stilTot: isDag(t.stilTot) ? t.stilTot : null, kleuren: geldig(t.kleuren) ? { hoofd: t.kleuren.hoofd, tweede: t.kleuren.tweede } : null };
+    leesdoel: Number.isInteger(t.leesdoel) && t.leesdoel > 0 && t.leesdoel < 1e4 ? t.leesdoel : null, sinds: Number.isInteger(t.sinds) && t.sinds >= 0 ? t.sinds : 1, stilTot: isDag(t.stilTot) ? t.stilTot : null, kleuren: geldig(t.kleuren) ? { hoofd: t.kleuren.hoofd, tweede: t.kleuren.tweede } : null, reeksVersie: REEKSVERSIE };
 }
 export const exporteer = t => JSON.stringify({ app: 'boekenkast', ...t });
 export const fotosInGebruik = t => new Set(t.boeken.map(b => b.foto).filter(Boolean));
@@ -83,7 +87,7 @@ export function verwerkReeksen(t, gevonden) {
     const cover = !b.cover && g.cover ? { cover: g.cover } : {};
     if (!g.reeks) { zonder.push(id); wijzigBoek(t, id, { reeksNa: true, ...cover }); continue; }
     // Dezelfde reeks die jij na het nakijken een andere naam gaf, houdt jouw naam.
-    const zelfde = t.boeken.find(x => x.reeksNa && x.reeksId === g.reeksId && x.reeks), naam = zelfde?.reeks ?? g.reeks;
+    const zelfde = t.boeken.find(x => x.reeksNa && x.reeksId === g.reeksId && x.reeks), naam = b.reeksId === g.reeksId && b.reeks ? b.reeks : zelfde?.reeks ?? g.reeks;
     if (norm(b.reeks)) { const k = norm(b.reeks); nieuweNaam.set(k, (nieuweNaam.get(k) ?? new Set()).add(naam)); }
     zet(b, naam, g.deel ?? b.deel, { reeksId: g.reeksId, ...cover });
   }
