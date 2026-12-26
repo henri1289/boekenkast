@@ -15,7 +15,9 @@ function onderschrift(b, hoe) {
   if (hoe === 'paginas') return b.paginas ? meervoud(b.paginas, 'pagina', "pagina's") : 'Onbekend';
   if (hoe === 'score') return b.score ? '★'.repeat(b.score) + '☆'.repeat(5 - b.score) : 'Geen score';
   if (hoe === 'auteur') return b.auteurs || 'Onbekend';
-  return b.lijst === 'wishlist' && b.betaald !== null ? euro(b.betaald) : waardeTekst(b);
+  const prijs = b.lijst === 'wishlist' && b.betaald !== null ? euro(b.betaald) : waardeTekst(b);
+  // Staat het deelnummer niet in de titel, dan tonen we het hier.
+  return hoe === 'reeks' && b.reeks && b.deel !== null && !new RegExp(`(^|\\D)0*${b.deel}(\\D|$)`).test(b.titel) ? `Deel ${String(b.deel).replace('.', ',')} · ${prijs}` : prijs;
 }
 const tegel = (ctx, { b, n, uit }, hoe) => knop([el('span', { class: 'omslag' }, cover(b), n > 1 && el('span', { class: 'merk keer' }, `${n}×`), b.gelezen && el('span', { class: 'merk heb klaar' }, '✓', el('span', { class: 'sr' }, ' gelezen')), uit && el('span', { class: 'merk wens uit' }, 'Uitgeleend')),
   el('span', { class: 'onder' }, el('b', {}, naam(b)), el('small', {}, onderschrift(b, hoe)))], () => ctx.open(b.id), { class: 'tegel' });
@@ -34,7 +36,7 @@ function inhoud(ctx, lijst, alle, hoe) {
   // Ontbrekende delen alleen tonen als de hele reeks in beeld is, niet bij een deelselectie.
   const volledig = new Map(sorteer(alle, 'reeks').filter(g => g.reeks).map(g => [g.kop, g.items.length]));
   return sorteer(gekozen, hoe).map(g => el('section', { class: 'reeks' },
-    g.kop && el('h2', {}, g.kop, el('small', {}, g.reeks ? meervoud(g.items.length, 'deel', 'delen') : meervoud(g.items.length, 'boek', 'boeken'))),
+    g.kop && el('h2', {}, g.kop, el('small', {}, g.reeks ? meervoud(g.items.length, 'deel', 'delen') : meervoud(g.items.length, 'boek', 'boeken'), g.reeks && knop('Aanpassen', () => ctx.open(`reeks:${g.kop}`), { class: 'aanpas', 'aria-label': `Reeks ${g.kop} aanpassen` }))),
     lijst === 'collectie' && g.ontbreekt?.length > 0 && volledig.get(g.kop) === g.items.length && ontbreekt(ctx, g),
     el('div', { class: 'raster' }, g.items.map(x => tegel(ctx, x, hoe)))));
 }
@@ -56,6 +58,6 @@ export function tekenLijst(root, ctx, lijst) {
   if (!wens) root.append(...[herinnering(ctx), grafiek(ctx)].filter(Boolean));
   const keuze = (opties, nu, label, bij) => { const s = el('select', { onchange: () => { bij(s.value); ververs(); } }, Object.entries(opties).map(([v, t]) => el('option', { value: v, selected: v === nu }, t))); return veld(label, s); };
   const sort = { ...SORTEER, ...(wens ? { datum: 'Laatst toegevoegd', betaald: 'Hoogste winkelprijs' } : {}) };
-  root.append(zoek, el('div', { class: 'seg' }, knoppen), el('div', { class: 'twee keuzes' }, keuze(sort, kiesSorteer(), 'Sorteer op', kiesSorteer), !wens && keuze(LEES, k.lees, 'Toon', v => { k.lees = v; })), plek);
+  root.append(...[zoek, el('div', { class: 'seg' }, knoppen), el('div', { class: 'twee keuzes' }, keuze(sort, kiesSorteer(), 'Sorteer op', kiesSorteer), !wens && keuze(LEES, k.lees, 'Toon', v => { k.lees = v; })), !wens && knop('+ Reeks maken', () => ctx.open('reeks:'), { class: 'link' }), plek].filter(Boolean));
   ververs();
 }
