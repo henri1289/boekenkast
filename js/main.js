@@ -1,21 +1,24 @@
 import { el, knop, meld } from './ui.js';
-import { SLEUTEL, exporteer, leeg, lees, wijzigBoek } from './toestand.js';
-import { zoekBoek } from './opzoek.js';
+import { norm } from './titel.js';
+import { SLEUTEL, exporteer, leeg, lees, wensDelen, wijzigBoek } from './toestand.js';
+import { zoekBoek, zoekTitel } from './opzoek.js';
 import { zoekPrijs } from './prijs.js';
 import { zoekInfo } from './info.js';
 import { stopScan, tekenScan } from './schermen/scan.js';
 import { tekenLijst } from './schermen/lijst.js';
 import { tekenBoek } from './schermen/boek.js';
+import { tekenLezen } from './schermen/lezen.js';
 import { tekenMeer } from './schermen/meer.js';
 
 const $ = id => document.getElementById(id);
-const SCHERMEN = { Collectie: (r, c) => tekenLijst(r, c, 'collectie'), Scannen: tekenScan, Wishlist: (r, c) => tekenLijst(r, c, 'wishlist'), Meer: tekenMeer };
+const SCHERMEN = { Collectie: (r, c) => tekenLijst(r, c, 'collectie'), Scannen: tekenScan, Wishlist: (r, c) => tekenLijst(r, c, 'wishlist'), Lezen: tekenLezen, Meer: tekenMeer };
 let scherm = 'Collectie', open = null, plek = 0, infoBezig = null;
 
 const ctx = {
   t: leeg(), scan: null, titel: null, beschadigd: null, teken,
   vandaag() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; },
-  wijzig(fn, stil) { fn(ctx.t); bewaar(); if (!stil) teken(); },
+  // sinds telt wijzigingen na de laatste back-up; een back-up zelf zet hem in fn weer op 0.
+  wijzig(fn, stil) { ctx.t.sinds++; fn(ctx.t); bewaar(); if (!stil) teken(); },
   vervang(t) { ctx.t = t; ctx.scan = null; bewaar(); teken(); },
   ga(s) { scherm = s; open = null; if (s === 'Scannen') ctx.scan = ctx.titel = null; teken(); scrollTo(0, 0); },
   open(id) { if (id !== null) plek = scrollY; open = id; teken(); scrollTo(0, id === null ? plek : 0); },
@@ -39,6 +42,16 @@ const ctx = {
     }
     ververs();
     return n;
+  },
+  /** Zet ontbrekende delen op de wishlist en zoekt er daarna covers bij. */
+  async wensDelen(voorbeeld, delen) {
+    let nieuw = [];
+    ctx.wijzig(t => { nieuw = wensDelen(t, voorbeeld, delen, ctx.vandaag()); });
+    for (const w of nieuw) {
+      const { lijst } = await zoekTitel(`${w.reeks} vol ${w.deel}`, ctx.haal), r = lijst.find(x => x.deel === w.deel && norm(x.reeks) === norm(w.reeks)), nu = ctx.t.boeken.find(x => x.id === w.id);
+      if (r && nu && !nu.cover) { wijzigBoek(ctx.t, w.id, { cover: r.cover, werk: r.werk, paginas: nu.paginas ?? r.paginas, jaar: nu.jaar ?? r.jaar }); bewaar(); }
+    }
+    await ctx.vulExtra();
   },
   /** Haalt samenvatting, bladzijden en jaar op en vult alleen lege velden. */
   vulInfo() {
