@@ -1,0 +1,102 @@
+import { isIsbn } from './isbn.js';
+import { norm } from './titel.js';
+
+export const SLEUTEL = 'boekenkast';
+export const SOORTEN = { boek: 'Boek', manga: 'Manga', comic: 'Comic' };
+export const leeg = () => ({ v: 1, volgend: 1, boeken: [], laatsteBackup: null });
+
+const tekst = (x, max = 500) => (typeof x === 'string' ? x.trim().slice(0, max) : '');
+const getal = (x, max) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= max ? x : null);
+const BRONNEN = ['zelf', 'bnf', 'apple', 'google', 'schatting'];
+export const isDag = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && !Number.isNaN(Date.parse(d));
+/** Maakt van losse gegevens altijd een volledig, geldig boek. */
+export const maakBoek = b => ({
+  id: b.id, code: /^\d{13}$/.test(b.code ?? '') ? b.code : null, titel: tekst(b.titel), auteurs: tekst(b.auteurs), uitgever: tekst(b.uitgever),
+  reeks: tekst(b.reeks), deel: getal(b.deel, 99999), soort: Object.hasOwn(SOORTEN, b.soort) ? b.soort : 'boek', cover: /^https:\/\//.test(b.cover ?? '') ? b.cover : '',
+  betaald: getal(b.betaald, 1e6), waarde: getal(b.waarde, 1e6), bron: BRONNEN.includes(b.bron) ? b.bron : '', gekocht: isDag(b.gekocht) ? b.gekocht : null,
+  notitie: tekst(b.notitie, 5000), lijst: b.lijst === 'wishlist' ? 'wishlist' : 'collectie', op: tekst(b.op, 10), zoeken: b.zoeken === true,
+  synopsis: tekst(b.synopsis, 3000), paginas: getal(b.paginas, 20000) || null, jaar: getal(b.jaar, 2200) || null, werk: /^\/works\/OL\d+W$/.test(b.werk ?? '') ? b.werk : '', info: b.info === true, gelezen: b.gelezen === true,
+});
+
+/** Leest opgeslagen tekst. Gooit een fout als het geen geldige boekenkast is. */
+export function lees(json) {
+  const t = JSON.parse(json);
+  if (t?.v !== 1 || !Array.isArray(t.boeken) || t.boeken.some(b => !b || typeof b !== 'object')) throw new Error('ongeldig');
+  const boeken = t.boeken.map((b, i) => ({ ...maakBoek(b), id: i + 1 }));
+  return { v: 1, volgend: boeken.length + 1, boeken, laatsteBackup: /^\d{4}-\d\d-\d\d$/.test(t.laatsteBackup ?? '') ? t.laatsteBackup : null };
+}
+export const exporteer = t => JSON.stringify({ app: 'boekenkast', ...t });
+
+export function voegToe(t, gegevens, lijst, op) {
+  const b = maakBoek({ ...gegevens, lijst, op, id: t.volgend++ });
+  t.boeken.push(b); return b;
+}
+export function wijzigBoek(t, id, wat) { const i = t.boeken.findIndex(b => b.id === id); if (i >= 0) t.boeken[i] = maakBoek({ ...t.boeken[i], ...wat, id }); }
+/** Van wishlist naar collectie; de winkelprijs wordt wat je betaalde. */
+export const koop = (t, id, op) => wijzigBoek(t, id, { lijst: 'collectie', gekocht: op });
+export function verwijder(t, id) { t.boeken = t.boeken.filter(b => b.id !== id); }
+export const naam = b => b.titel || (b.code ? `ISBN ${b.code}` : 'Zonder titel');
+
+/** Boeken met dezelfde sleutel zijn exemplaren van hetzelfde boek. Een barcode zonder ISBN volstaat niet: losse nummers delen die. */
+const sleutel = b => (isIsbn(b.code) ? b.code : b.titel ? `${norm(b.titel)}|${norm(b.reeks)}|${b.deel}` : `id${b.id}`);
+export const exemplaren = (t, b) => t.boeken.filter(x => x.lijst === b.lijst && sleutel(x) === sleutel(b));
+/** Voegt exemplaren samen tot { b, n }, in de volgorde van de lijst. */
+export function bundel(boeken) {
+  const m = new Map();
+  for (const b of boeken) { const k = sleutel(b), x = m.get(k); if (x) x.n++; else m.set(k, { b, n: 1 }); }
+  return [...m.values()];
+}
+/** Nog een exemplaar van hetzelfde boek, met een eigen prijs en datum. */
+export function voegExemplaar(t, id, op) { const b = t.boeken.find(x => x.id === id); return voegToe(t, { ...b, betaald: null, gekocht: op, notitie: '' }, 'collectie', op); }
+/** Gelezen geldt voor alle exemplaren samen. */
+export function zetGelezen(t, id, ja) { const b = t.boeken.find(x => x.id === id); if (b) for (const x of t.boeken.filter(y => sleutel(y) === sleutel(b))) wijzigBoek(t, x.id, { gelezen: ja }); }
+
+/** Wat weten we over een gescande code? 'gedeeld' = geen ISBN, dus misschien een ander nummer van dezelfde reeks. */
+export function zoekCode(t, code) {
+  const zelfde = t.boeken.filter(b => b.code === code);
+  if (!zelfde.length) return { status: 'nieuw', boeken: [] };
+  if (!isIsbn(code)) return { status: 'gedeeld', boeken: zelfde };
+  return { status: zelfde.some(b => b.lijst === 'collectie') ? 'heb' : 'wishlist', boeken: zelfde };
+}
+
+/** Boeken met dezelfde titel, of hetzelfde deel van dezelfde reeks, maar een andere barcode. */
+export function andereUitgave(t, boek) {
+  const titel = norm(boek.titel), reeks = norm(boek.reeks);
+  return t.boeken.filter(b => b.id !== boek.id && !(b.code && b.code === boek.code) && (
+    (reeks && boek.deel !== null && norm(b.reeks) === reeks && b.deel === boek.deel)
+    || (titel && norm(b.titel) === titel && (b.deel === null || boek.deel === null || b.deel === boek.deel))));
+}
+
+/** Groepeert per reeks (minstens 1 deel) met ontbrekende delen ertussen; de rest staat in los. */
+export function reeksen(boeken) {
+  const groepen = new Map(), los = [];
+  for (const b of boeken) {
+    const k = norm(b.reeks);
+    if (!k) { los.push(b); continue; }
+    if (!groepen.has(k)) groepen.set(k, { naam: b.reeks, boeken: [] });
+    groepen.get(k).boeken.push(b);
+  }
+  const op = (a, b) => a.localeCompare(b, 'nl', { numeric: true, sensitivity: 'base' });
+  for (const g of groepen.values()) {
+    g.boeken.sort((a, b) => (a.deel ?? Infinity) - (b.deel ?? Infinity) || op(a.titel, b.titel));
+    const delen = new Set(g.boeken.map(b => b.deel).filter(Number.isInteger)), lo = Math.min(...delen), hi = Math.max(...delen);
+    g.ontbreekt = [];
+    if (delen.size > 1 && hi - lo <= 300) for (let d = lo + 1; d < hi; d++) if (!delen.has(d)) g.ontbreekt.push(d);
+  }
+  return { reeksen: [...groepen.values()].sort((a, b) => op(a.naam, b.naam)), los: los.sort((a, b) => op(naam(a), naam(b))) };
+}
+
+/** Kort een lijst delen in: 2, 4-6. */
+export function delenTekst(delen) {
+  const uit = [];
+  for (let i = 0; i < delen.length; i++) { let j = i; while (delen[j + 1] === delen[j] + 1) j++; uit.push(j === i ? `${delen[i]}` : j === i + 1 ? `${delen[i]}, ${delen[j]}` : `${delen[i]}-${delen[j]}`); i = j; }
+  return uit.join(', ');
+}
+
+export const filter = (boeken, zoek, soort, lees = 'alles') => {
+  const woorden = norm(zoek).split(' ').filter(Boolean), cijfers = zoek.replace(/[\s-]/g, '');
+  return boeken.filter(b => (soort === 'alles' || b.soort === soort) && (lees === 'alles' || b.gelezen === (lees === 'ja')) && (!zoek.trim() || (cijfers.length > 5 && b.code?.includes(cijfers)) || (woorden.length > 0 && woorden.every(w => norm(`${b.titel} ${b.reeks} ${b.auteurs} ${b.deel ?? ''}`).includes(w)))));
+};
+const som = (boeken, f) => boeken.reduce((s, b) => s + Math.round((f(b) ?? 0) * 100), 0) / 100;
+export const totalen = boeken => ({ aantal: boeken.length, waarde: som(boeken, b => b.waarde), betaald: som(boeken, b => b.betaald), winkel: som(boeken, b => b.betaald ?? b.waarde),
+  zonder: boeken.filter(b => b.waarde === null).length, geschat: boeken.filter(b => b.waarde !== null && b.bron === 'schatting').length, gelezen: boeken.filter(b => b.gelezen).length, onbetaald: boeken.filter(b => b.betaald === null).length });

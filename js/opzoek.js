@@ -1,0 +1,107 @@
+import { norm, raadSoort, splitsTitel } from './titel.js';
+
+const schoon = s => (s ?? '').replace(/&#(\d+);/g, (_, n) => (n >= 128 && n < 160 ? '' : String.fromCodePoint(n))).replace(/&(lt|gt|quot|apos|amp);/g, (_, n) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[n]).replace(/[\u0080-\u009f]/g, '').replace(/\s+/g, ' ').trim();
+
+function maak(titel, sub, auteurs, uitgever, cover, hint, vast = {}) {
+  const soort = vast.soort ?? raadSoort(`${hint} ${uitgever}`), los = soort !== 'boek';
+  let r = splitsTitel(titel, los);
+  if (r.deel === null && sub) { const s = splitsTitel(`${titel}: ${sub}`); if (s.deel !== null) r = { reeks: titel, deel: s.deel }; }
+  return { titel: schoon(titel), auteurs: schoon(auteurs), uitgever: schoon(uitgever), cover: cover ?? '', soort, reeks: schoon(vast.reeks || r.reeks), deel: vast.deel ?? r.deel };
+}
+
+/** Romans met een stripbewerking dragen ook enkele striplabels. Die tellen pas mee vanaf 10%. */
+function stripHint(onderwerpen) {
+  const o = onderwerpen.map(x => x.name).map(n => (/^nyt:graphic/.test(n) ? 'graphic novel' : n)), strip = o.filter(n => raadSoort(n) !== 'boek');
+  return strip.length >= o.length * 0.1 ? strip.join(', ') : '';
+}
+
+function uitOpenLibrary(json) {
+  const b = Object.values(json)[0];
+  if (!b?.title) return null;
+  const n = l => (l ?? []).map(x => x.name).join(', ');
+  return maak(b.title, b.subtitle, (b.authors ?? []).slice(0, 3).map(a => a.name).join(', '), n(b.publishers), b.cover?.medium?.replace(/^http:/, 'https:'), stripHint(b.subjects ?? []));
+}
+
+function uitOpenBD(json) {
+  const s = json?.[0]?.summary;
+  if (!s?.title) return null;
+  const code = json[0].onix?.DescriptiveDetail?.Subject?.find?.(x => x.SubjectSchemeIdentifier === '78')?.SubjectCode ?? '';
+  const deel = /(?:巻|第)?\s*(\d{1,3})\s*巻?$/.exec(s.title) ?? /^(\d{1,3})$/.exec(s.volume ?? '');
+  return maak(s.title, '', s.author, s.publisher, s.cover, `${s.series ?? ''}`, {
+    ...(/79$/.test(code) || /コミック/.test(s.series ?? '') ? { soort: 'manga' } : {}),
+    ...(deel ? { deel: Number(deel[1]), reeks: s.title.replace(/\s*(?:巻|第)?\s*\d{1,3}\s*巻?$/, '') || s.title } : {}) });
+}
+
+export const bnfUrl = c => `https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&recordSchema=unimarcxchange&query=${encodeURIComponent(`bib.isbn adj "${c}"`)}`;
+/** Winkelprijs in euro uit een BnF-record, of null. Oude prijzen in frank tellen niet. */
+export function prijsUitBnF(xml) {
+  const m = /<mxc:datafield tag="010"[^>]*>(?:(?!<\/mxc:datafield>)[\s\S])*?code="d">\s*(\d+(?:[.,]\d+)?)\s*(?:EUR|€)/.exec(xml);
+  return m ? Number(m[1].replace(',', '.')) : null;
+}
+
+/** Leest UNIMARC van de BnF. Kleine eigen lezer, want DOMParser bestaat niet in de tests. */
+export function uitBnF(xml) {
+  const rec = /<mxc:record[\s\S]*?<\/mxc:record>/.exec(xml)?.[0];
+  if (!rec) return null;
+  const velden = [...rec.matchAll(/<mxc:datafield tag="(\d+)"[^>]*>([\s\S]*?)<\/mxc:datafield>/g)].map(v => ({ tag: v[1], sub: [...v[2].matchAll(/<mxc:subfield code="(\w)">([\s\S]*?)<\/mxc:subfield>/g)].map(s => [s[1], schoon(s[2])]) }));
+  const een = (tag, code) => { for (const v of velden) if (tag.includes(v.tag)) for (const s of v.sub) if (s[0] === code) return s[1]; return ''; };
+  const hoofd = een(['200'], 'a'), sub = een(['200'], 'i');
+  if (!hoofd) return null;
+  const nr = /\d+/.exec(een(['200'], 'h') || een(['461'], 'v')), reeks = een(['461'], 't');
+  const auteurs = velden.filter(v => /^70[012]$/.test(v.tag)).map(v => { const g = c => v.sub.find(s => s[0] === c)?.[1] ?? ''; return `${g('b')} ${g('a')}`.trim(); }).filter(Boolean);
+  const onderwerp = velden.filter(v => /^60[68]$/.test(v.tag)).flatMap(v => v.sub.map(s => s[1])).join(' ');
+  const japans = een(['101'], 'c') === 'jpn' && /bandes? dessin|manga/i.test(onderwerp);
+  const titel = `${hoofd}${een(['200'], 'h') ? ` ${een(['200'], 'h')}` : ''}${sub ? `: ${sub}` : ''}`;
+  return maak(titel, '', [...new Set(auteurs)].slice(0, 3).join(', '), een(['210', '214'], 'c'), '', onderwerp, { ...(japans ? { soort: 'manga' } : {}), ...(nr ? { deel: Number(nr[0]), reeks: reeks || hoofd } : {}) });
+}
+
+function uitGoogle(json) {
+  const v = json.items?.[0]?.volumeInfo;
+  return v?.title ? maak(v.title, v.subtitle, (v.authors ?? []).join(', '), v.publisher, v.imageLinks?.thumbnail?.replace(/^http:/, 'https:'), (v.categories ?? []).join(' ')) : null;
+}
+
+const BRONNEN = [
+  { url: c => `https://openlibrary.org/api/books?bibkeys=ISBN:${c}&format=json&jscmd=data`, lees: async r => uitOpenLibrary(await r.json()) },
+  { voor: c => c.startsWith('9784'), url: c => `https://api.openbd.jp/v1/get?isbn=${c}`, lees: async r => uitOpenBD(await r.json()) },
+  { url: bnfUrl, lees: async r => uitBnF(await r.text()) },
+  // Laatste poging: de gratis toegang van Google zit vaak aan zijn daglimiet, dus een fout telt hier als "niet gevonden".
+  { extra: true, url: c => `https://www.googleapis.com/books/v1/volumes?q=isbn:${c}`, lees: async r => uitGoogle(await r.json()) },
+];
+
+/** Zoekt een ISBN op. 'offline' betekent: een bron was niet bereikbaar, probeer later opnieuw. */
+export async function zoekBoek(code, haal) {
+  let mislukt = false;
+  for (const b of BRONNEN) {
+    if (b.voor && !b.voor(code)) continue;
+    try {
+      const r = await haal(b.url(code));
+      if (!r.ok) throw new Error(String(r.status));
+      const boek = await b.lees(r);
+      if (boek) return { status: 'gevonden', boek };
+    } catch { if (!b.extra) mislukt = true; }
+  }
+  return { status: mislukt ? 'offline' : 'onbekend' };
+}
+
+function uitZoek(d) {
+  // Een werk heeft soms honderden uitgevers; alleen een korte lijst zegt iets over de soort.
+  const u = d.publisher ?? [], hint = stripHint((d.subject ?? []).map(name => ({ name })));
+  const b = maak(d.title, d.subtitle, (d.author_name ?? []).slice(0, 3).join(', '), '', d.cover_i > 0 ? `https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg` : '', `${hint} ${u.length <= 4 ? u.join(' ') : ''}`);
+  return { ...b, werk: d.key ?? '', paginas: d.number_of_pages_median ?? null, jaar: d.first_publish_year ?? null };
+}
+
+/** Zoekt boeken op titel (en auteur). Dubbels vallen weg; het resultaat met cover blijft. */
+export async function zoekTitel(q, haal) {
+  try {
+    const r = await haal(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=20&fields=key,number_of_pages_median,first_publish_year,title,subtitle,author_name,cover_i,publisher,subject`);
+    if (!r.ok) throw new Error(String(r.status));
+    const uniek = new Map();
+    for (const d of (await r.json()).docs ?? []) {
+      if (!d.title) continue;
+      const b = uitZoek(d), k = `${norm(b.titel)}|${norm(b.auteurs.split(',')[0])}`;
+      if (!uniek.has(k) || (!uniek.get(k).cover && b.cover)) uniek.set(k, b);
+    }
+    const lijst = [...uniek.values()].slice(0, 12);
+    return { status: lijst.length ? 'gevonden' : 'onbekend', lijst };
+  } catch { return { status: 'offline', lijst: [] }; }
+}
