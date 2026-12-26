@@ -1,0 +1,137 @@
+import { el, knop, kaart, mut, cover, meld, veld, prijsVeld, leesPrijs, meervoud, euro, waardeTekst } from '../ui.js';
+import { leesCode, isIsbn } from '../isbn.js';
+import { BRONNAAM, zoekPrijs } from '../prijs.js';
+import { andereUitgave, koop, naam, voegExemplaar, voegToe, wijzigBoek, zoekCode } from '../toestand.js';
+import { tekenTitels, titelVeld } from './zoektitel.js';
+import { leesFoto, startCamera } from '../camera.js';
+
+let stop = null, beurt = 0, langer = false;
+export function stopScan() { beurt++; stop?.(); stop = null; }
+
+function verwerk(ctx, code) {
+  stopScan();
+  navigator.vibrate?.(60);
+  const { status } = zoekCode(ctx.t, code);
+  ctx.titel = null;
+  ctx.scan = { code, bezig: false, uitslag: null, titel: '', prijs: '', waarde: null, waardeVeld: null };
+  if (status === 'nieuw' && isIsbn(code)) {
+    const s = ctx.scan; s.bezig = true;
+    ctx.zoek(code).then(async r => {
+      s.bezig = false; s.uitslag = r;
+      if (ctx.scan === s && ctx.opScan()) ctx.teken();
+      if (r.boek && !s.net) zoekWaarde(ctx, s);
+    });
+  }
+  ctx.teken();
+}
+
+async function zoekWaarde(ctx, s) {
+  s.waarde = await zoekPrijs({ ...s.uitslag.boek, code: s.code }, ctx.haal);
+  // Alleen de tekst bijwerken: opnieuw tekenen zou het toetsenbord sluiten.
+  if (s.waardeVeld) s.waardeVeld.textContent = waardeZin(s);
+}
+
+/** Een boek gekozen uit de zoekresultaten: zelfde scherm als na een scan, maar zonder barcode. */
+function kiesTitel(ctx, boek) {
+  ctx.scan = { code: null, bezig: false, uitslag: { status: 'gevonden', boek }, titel: '', prijs: '', waarde: null, waardeVeld: null };
+  ctx.teken(); scrollTo(0, 0);
+  zoekWaarde(ctx, ctx.scan);
+}
+
+const waardeZin = s => (s.waarde ? `Waarde: ${waardeTekst(s.waarde)} (${BRONNAAM[s.waarde.bron]})` : 'Waarde opzoeken…');
+
+async function open(ctx, vak, uitleg) {
+  stopScan();
+  const mijn = beurt, video = el('video', { playsinline: true, muted: true, 'aria-label': 'Camerabeeld' });
+  video.muted = true;
+  vak.replaceChildren(video, el('div', { class: 'richt', 'aria-hidden': 'true' }), knop('Stop', () => ctx.teken(), { class: 'stop' }));
+  uitleg.textContent = 'Hou de barcode op 15 à 20 cm, plat in het kader.';
+  try {
+    const s = await startCamera(video, c => verwerk(ctx, c));
+    if (mijn !== beurt) s(); else stop = s;
+  } catch (e) {
+    if (mijn !== beurt) return;
+    ctx.teken();
+    meld(e.name === 'NotAllowedError' ? 'De camera is geblokkeerd. Sta hem toe in Instellingen, of gebruik een foto.' : 'De camera start niet. Gebruik een foto of tik het nummer in.');
+  }
+}
+
+function resultaat(ctx) {
+  const { scan: s, t } = ctx, { status, boeken } = s.code ? zoekCode(t, s.code) : { status: 'nieuw', boeken: [] };
+  const gevonden = s.uitslag?.boek, bestaand = boeken.find(b => b.lijst === 'collectie') ?? boeken[0];
+  const boek = bestaand ?? { ...(gevonden ?? { titel: '', reeks: '', deel: null, auteurs: '', cover: '' }), code: s.code };
+  const kop = { heb: ['heb', 'Heb je al', 'Dit boek staat in je collectie.'], wishlist: ['wens', 'Staat op je wishlist', 'Je hebt het nog niet in je collectie.'],
+    gedeeld: ['wens', 'Barcode al gebruikt', 'Losse nummers van een reeks delen vaak dezelfde barcode. Kijk na of je dit nummer hebt.'], nieuw: ['nieuw', 'Heb je nog niet', 'Deze barcode staat niet in je collectie of wishlist.'] }[s.net ? 'heb' : status];
+  const anders = gevonden && !bestaand && !s.net ? andereUitgave(t, boek) : [];
+  if (!s.code) {
+    kop[2] = 'Deze titel staat niet in je collectie of wishlist.';
+    if (anders.length) { const heb = anders.some(b => b.lijst === 'collectie'); kop.splice(0, 3, 'wens', heb ? 'Waarschijnlijk heb je dit al' : 'Waarschijnlijk op je wishlist', 'De titel komt overeen. Scan de barcode voor zekerheid over de uitgave.'); }
+  }
+  const keer = boeken.filter(b => b.lijst === 'collectie').length;
+  if (status === 'heb' && keer > 1) { kop[1] = `Heb je al ${keer} keer`; kop[2] = 'Al deze exemplaren staan in je collectie.'; }
+  if (s.net) { kop[1] = s.net === 'wishlist' ? 'Op je wishlist gezet' : 'Toegevoegd aan je collectie'; kop[2] = 'Bewaard op dit toestel.'; }
+  const rij = b => knop([cover(b), el('span', {}, el('b', {}, naam(b)), b.auteurs && el('small', {}, b.auteurs), b.betaald !== null && el('small', {}, `${b.lijst === 'wishlist' ? 'Winkelprijs' : 'Betaald'}: ${euro(b.betaald)}`), b.waarde !== null && el('small', {}, `Waarde: ${waardeTekst(b)}`), el('small', {}, b.lijst === 'wishlist' ? 'Wishlist' : 'Collectie'))], () => ctx.open(b.id), { class: 'boekrij' });
+  const uit = [el('section', { class: `uitslag ${kop[0]}`, role: 'status' }, el('h1', {}, kop[1]), el('p', {}, kop[2]))];
+  const volgende = s.code ? knop('Volgende scannen', () => ctx.scanNu(), { class: 'hoofd' })
+    : knop('Nog een titel zoeken', () => { ctx.ga('Scannen'); document.getElementById('titelzoek').focus(); }, { class: 'hoofd' });
+
+  if (s.net) { const b = t.boeken.find(x => x.id === s.id); if (b) uit.push(kaart(rij(b), mut('Tik op het boek om iets aan te passen.'))); uit.push(volgende); return uit; }
+  if (boeken.length) uit.push(kaart(boeken.map(rij)));
+  if (status === 'heb') {
+    uit.push(volgende, knop('Nog een exemplaar toevoegen', () => { let n; ctx.wijzig(x => { n = voegExemplaar(x, bestaand.id, ctx.vandaag()); }, true); ctx.open(n.id); meld('Exemplaar toegevoegd. Vul in wat je betaalde.'); }, { class: 'link' }));
+    return uit;
+  }
+  if (status === 'wishlist') {
+    uit.push(knop('Gekocht', () => { s.net = 'collectie'; s.id = bestaand.id; ctx.wijzig(x => koop(x, bestaand.id, ctx.vandaag())); }, { class: 'hoofd' }), knop('Volgende scannen', () => volgende.click(), { class: 'link' }));
+    return uit;
+  }
+
+  if (anders.length) uit.push(el('section', { class: 'card let' }, el('h3', {}, s.code ? 'Let op: misschien heb je dit al' : 'In je boekenkast'), s.code && mut('Zelfde titel of deel, maar met een andere of geen barcode. Dat kan een andere uitgave of taal zijn.'),
+    anders.map(b => [rij(b), s.code && !b.code && knop('Dit is hetzelfde boek: barcode koppelen', () => {
+      // Met een barcode kan de app een echte prijs zoeken, dus een schatting mag opnieuw.
+      ctx.wijzig(x => wijzigBoek(x, b.id, { code: s.code, ...(b.cover ? {} : { cover: gevonden.cover }), ...(b.bron === 'schatting' ? { waarde: null, bron: '' } : {}), info: false })); ctx.vulExtra(); meld('Barcode gekoppeld.');
+    }, { class: 'link' })])));
+  const titel = el('input', { type: 'text', value: s.titel, autocomplete: 'off', oninput: () => { s.titel = titel.value; } });
+  const prijs = prijsVeld(null, { value: s.prijs, oninput: () => { s.prijs = prijs.value; } });
+  const al = el('input', { type: 'checkbox', checked: langer, onchange: () => { langer = al.checked; } });
+  if (gevonden) s.waardeVeld = mut(waardeZin(s));
+  const zet = lijst => () => {
+    const p = leesPrijs(prijs.value);
+    if (p === undefined) { meld('Vul de prijs in als 12,50.'); prijs.focus(); return; }
+    if (!gevonden && !isIsbn(s.code) && !titel.value.trim()) { meld('Vul eerst een titel in, met het nummer erbij.'); titel.focus(); return; }
+    s.net = lijst;
+    ctx.wijzig(x => { s.id = voegToe(x, { ...gevonden, ...(gevonden ? {} : { titel: titel.value, soort: isIsbn(s.code) ? 'boek' : 'comic' }), code: s.code, betaald: p, ...s.waarde, gekocht: lijst === 'collectie' && !langer ? ctx.vandaag() : null, zoeken: !gevonden && isIsbn(s.code) && s.uitslag?.status !== 'onbekend' }, lijst, ctx.vandaag()).id; });
+    ctx.vulExtra();
+  };
+  uit.push(kaart(
+    gevonden ? el('div', { class: 'boekrij' }, cover(boek), el('span', {}, el('b', {}, naam(boek)), boek.auteurs && el('small', {}, boek.auteurs), boek.uitgever && el('small', {}, boek.uitgever)))
+      : s.bezig ? el('p', { class: 'laadt' }, 'Boekgegevens opzoeken…')
+        : [mut(s.uitslag?.status === 'offline' ? 'Opzoeken lukt nu niet. Je kunt het boek wel bewaren; de app zoekt de gegevens later op.' : 'Geen gegevens gevonden. Vul zelf een titel in.'), veld('Titel', titel)],
+    s.code && el('small', { class: 'mut' }, `Barcode ${s.code}`), gevonden && s.waardeVeld, veld('Winkelprijs of wat je betaalde in € (mag leeg)', prijs),
+    el('label', { class: 'vink' }, al, 'Ik heb dit al langer (niet in de grafiek)'),
+    el('div', { class: 'twee' }, knop('Toevoegen', zet('collectie'), { class: 'hoofd' }), knop('Wishlist', zet('wishlist'), { class: 'link' }))),
+  s.code ? knop('Niet bewaren, volgende scannen', () => volgende.click(), { class: 'stil' }) : knop('Terug naar de zoekresultaten', () => { ctx.scan = null; ctx.teken(); }, { class: 'stil' }));
+  return uit;
+}
+
+export function tekenScan(root, ctx) {
+  if (ctx.scan) { root.append(...resultaat(ctx)); return; }
+  if (ctx.titel) { tekenTitels(root, ctx, c => verwerk(ctx, c), b => kiesTitel(ctx, b)); return; }
+  const uitleg = mut('Je ziet meteen of je het boek al hebt.'), vak = el('div', { class: 'camera' });
+  vak.append(knop('Scan een barcode', () => open(ctx, vak, uitleg), { id: 'start-scan', class: 'hoofd' }));
+  const foto = el('input', { type: 'file', accept: 'image/*', onchange: async () => {
+    const f = foto.files[0]; if (!f) return;
+    meld('Foto bekijken…');
+    let c = null; try { c = await leesFoto(f); } catch { /* geen leesbare foto */ }
+    foto.value = '';
+    if (c) { document.getElementById('melding').hidden = true; verwerk(ctx, c); } else meld('Geen barcode gevonden. Neem de foto recht en van dichterbij, zonder schaduw.');
+  } });
+  const nummer = el('input', { type: 'text', id: 'nummer', inputmode: 'numeric', autocomplete: 'off', placeholder: '978…' });
+  const n = ctx.t.boeken.filter(b => b.lijst === 'collectie').length;
+  root.append(el('h1', {}, 'Heb ik dit al?'), uitleg, vak, kaart(titelVeld(ctx, c => verwerk(ctx, c))),
+    kaart(el('h3', {}, 'Lukt scannen niet?'),
+      el('label', { class: 'link bestand' }, 'Foto van de barcode', foto),
+      el('form', { class: 'zij', onsubmit: e => { e.preventDefault(); const c = leesCode(nummer.value); if (c) verwerk(ctx, c); else { meld('Dit nummer klopt niet. Kijk de cijfers onder de barcode na.'); nummer.focus(); } } }, veld('Nummer onder de barcode of ISBN', nummer), el('button', { class: 'link' }, 'Zoek')),
+      knop('Boek zonder barcode toevoegen', () => ctx.open('nieuw'), { class: 'stil' })),
+    mut(n ? `${meervoud(n, 'boek', 'boeken')} in je collectie.` : 'Je collectie is nog leeg. Scan je eerste boek.'));
+}
