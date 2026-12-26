@@ -61,6 +61,16 @@ export function bundel(boeken) {
 export function voegExemplaar(t, id, op) { const b = t.boeken.find(x => x.id === id); return voegToe(t, { ...b, betaald: null, gekocht: op, notitie: '', uitgeleend: '', uitgeleendOp: null, plaats: '', staat: '' }, 'collectie', op); }
 /** Leesstatus, bladzijde en score gelden voor alle exemplaren samen. */
 export function zetLees(t, id, wat) { const b = t.boeken.find(x => x.id === id); if (b) for (const x of t.boeken.filter(y => sleutel(y) === sleutel(b))) wijzigBoek(t, x.id, wat); }
+export const zelfdeReeks = (a, b) => !!norm(a) && norm(a) === norm(b);
+/** Alle reeksnamen, elk één keer. */
+export const reeksNamen = t => { const m = new Map(); for (const b of t.boeken) if (norm(b.reeks) && !m.has(norm(b.reeks))) m.set(norm(b.reeks), b.reeks); return [...m.values()].sort((a, b) => a.localeCompare(b, 'nl', { sensitivity: 'base' })); };
+/** Zet de gekozen boeken in een reeks. Met oud worden boeken die niet meer gekozen zijn eruit gehaald. Geldt voor alle exemplaren. */
+export function maakReeks(t, reeks, keuze, oud = '') {
+  // Eerst alle exemplaren opzoeken: de sleutel van een boek zonder barcode hangt mee af van zijn reeks.
+  const werk = keuze.map(({ id, deel }) => { const k = sleutel(t.boeken.find(b => b.id === id)); return { deel, ids: t.boeken.filter(b => sleutel(b) === k).map(b => b.id) }; });
+  if (oud) for (const b of t.boeken.filter(x => zelfdeReeks(x.reeks, oud))) wijzigBoek(t, b.id, { reeks: '', deel: null });
+  for (const { ids, deel } of werk) for (const id of ids) wijzigBoek(t, id, { reeks, deel });
+}
 /** Uitgelezen boeken en bladzijden in een jaar; exemplaren tellen één keer. */
 export function leesjaar(boeken, jaar) {
   const l = bundel(boeken).map(x => x.b).filter(b => b.gelezenOp?.startsWith(`${jaar}-`));

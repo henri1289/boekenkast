@@ -8,6 +8,7 @@ import { zoekInfo } from './info.js';
 import { stopScan, tekenScan } from './schermen/scan.js';
 import { tekenLijst } from './schermen/lijst.js';
 import { tekenBoek } from './schermen/boek.js';
+import { tekenReeks } from './schermen/reeks.js';
 import { tekenLezen } from './schermen/lezen.js';
 import { pasToe } from './schermen/kleuren.js';
 import { tekenMeer } from './schermen/meer.js';
@@ -105,7 +106,7 @@ function laad() {
 function teken() {
   stopScan();
   const root = $('app'); root.replaceChildren();
-  if (open !== null) tekenBoek(root, ctx, open); else SCHERMEN[scherm](root, ctx);
+  if (typeof open === 'string' && open.startsWith('reeks:')) tekenReeks(root, ctx, open.slice(6)); else if (open !== null) tekenBoek(root, ctx, open); else SCHERMEN[scherm](root, ctx);
   $('nav').replaceChildren(...Object.keys(SCHERMEN).map(s => knop(s, () => ctx.ga(s), { 'aria-current': s === scherm && open === null ? 'page' : null })));
 }
 
