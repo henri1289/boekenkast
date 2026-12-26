@@ -14,7 +14,6 @@ function onderschrift(b, hoe) {
   if (hoe === 'betaald') return b.betaald === null ? 'Niet ingevuld' : `Betaald ${euro(b.betaald)}`;
   if (hoe === 'paginas') return b.paginas ? meervoud(b.paginas, 'pagina', "pagina's") : 'Onbekend';
   if (hoe === 'score') return b.score ? '★'.repeat(b.score) + '☆'.repeat(5 - b.score) : 'Geen score';
-  if (hoe === 'auteur') return b.auteurs || 'Onbekend';
   const prijs = b.lijst === 'wishlist' && b.betaald !== null ? euro(b.betaald) : waardeTekst(b);
   // Staat het deelnummer niet in de titel, dan tonen we het hier.
   return hoe === 'reeks' && b.reeks && b.deel !== null && !new RegExp(`(^|\\D)0*${b.deel}(\\D|$)`).test(b.titel) ? `Deel ${String(b.deel).replace('.', ',')} · ${prijs}` : prijs;
