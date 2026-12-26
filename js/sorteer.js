@@ -26,9 +26,9 @@ export function sorteer(boeken, hoe) {
   const items = bundel(boeken);
   if (hoe === 'reeks') {
     const r = reeksen(items.map(x => x.b)), van = new Map(items.map(x => [x.b.id, x])), bij = b => van.get(b.id);
-    // Een reeks met één boek krijgt geen eigen kop: dat kost te veel plaats.
-    const groot = r.reeksen.filter(g => g.boeken.length > 1), los = [...r.los, ...r.reeksen.filter(g => g.boeken.length === 1).flatMap(g => g.boeken)].map(bij).sort(opNaam);
-    return [...groot.map(g => ({ kop: g.naam, reeks: true, items: g.boeken.map(bij), ontbreekt: g.ontbreekt })), ...(los.length ? [{ kop: groot.length ? 'Losse boeken' : '', items: los }] : [])];
+    // Elke reeks krijgt een eigen kop, ook met één boek: anders lijkt een net gemaakte reeks verdwenen.
+    const los = r.los.map(bij).sort(opNaam);
+    return [...r.reeksen.map(g => ({ kop: g.naam, reeks: true, items: g.boeken.map(bij), ontbreekt: g.ontbreekt })), ...(los.length ? [{ kop: r.reeksen.length ? 'Losse boeken' : '', items: los }] : [])];
   }
   const getal = f => (a, b) => (f(b.b) ?? -1) - (f(a.b) ?? -1) || opNaam(a, b);
   const auteur = x => x.b.auteurs || '\uffff';
