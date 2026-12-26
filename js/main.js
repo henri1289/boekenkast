@@ -1,7 +1,8 @@
 import { el, knop, meld } from './ui.js';
 import { norm } from './titel.js';
-import { SLEUTEL, exporteer, leeg, lees, wensDelen, wijzigBoek } from './toestand.js';
+import { SLEUTEL, exporteer, fotosInGebruik, leeg, lees, wensDelen, wijzigBoek } from './toestand.js';
 import { zoekBoek, zoekTitel } from './opzoek.js';
+import { laadFotos } from './foto.js';
 import { zoekPrijs } from './prijs.js';
 import { zoekInfo } from './info.js';
 import { stopScan, tekenScan } from './schermen/scan.js';
@@ -111,6 +112,8 @@ function teken() {
 try { laad(); } catch { setTimeout(() => meld('Deze browser laat geen opslag toe. Je boeken worden niet bewaard.')); }
 pasToe(ctx.t.kleuren);
 teken();
+// Alleen opruimen als de boekenlijst goed gelezen is, anders zouden foto's onterecht verdwijnen.
+laadFotos(ctx.beschadigd || !ctx.t.boeken.length ? null : fotosInGebruik(ctx.t)).then(n => { if (n) ververs(); }).catch(() => {});
 ctx.vulAan();
 addEventListener('online', () => ctx.vulAan());
 addEventListener('storage', e => { if (e.key === SLEUTEL && open === null) { laad(); pasToe(ctx.t.kleuren); teken(); } });

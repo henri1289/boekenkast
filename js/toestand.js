@@ -11,13 +11,14 @@ const tekst = (x, max = 500) => (typeof x === 'string' ? x.trim().slice(0, max) 
 const getal = (x, max) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= max ? x : null);
 const BRONNEN = ['zelf', 'bnf', 'apple', 'google', 'schatting'];
 export const isDag = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && !Number.isNaN(Date.parse(d));
+const isFoto = s => typeof s === 'string' && /^f[a-z0-9]{1,40}$/.test(s);
 /** Maakt van losse gegevens altijd een volledig, geldig boek. */
 export const maakBoek = b => ({
   id: b.id, code: /^\d{13}$/.test(b.code ?? '') ? b.code : null, titel: tekst(b.titel), auteurs: tekst(b.auteurs), uitgever: tekst(b.uitgever),
   reeks: tekst(b.reeks), deel: getal(b.deel, 99999), soort: Object.hasOwn(SOORTEN, b.soort) ? b.soort : 'boek', cover: /^https:\/\//.test(b.cover ?? '') ? b.cover : '',
   betaald: getal(b.betaald, 1e6), waarde: getal(b.waarde, 1e6), bron: BRONNEN.includes(b.bron) ? b.bron : '', gekocht: isDag(b.gekocht) ? b.gekocht : null,
   notitie: tekst(b.notitie, 5000), lijst: b.lijst === 'wishlist' ? 'wishlist' : 'collectie', op: tekst(b.op, 10), zoeken: b.zoeken === true,
-  synopsis: tekst(b.synopsis, 3000), paginas: getal(b.paginas, 20000) || null, jaar: getal(b.jaar, 2200) || null, werk: /^\/works\/OL\d+W$/.test(b.werk ?? '') ? b.werk : '', info: b.info === true, gelezen: b.gelezen === true,
+  synopsis: tekst(b.synopsis, 3000), paginas: getal(b.paginas, 20000) || null, jaar: getal(b.jaar, 2200) || null, werk: /^\/works\/OL\d+W$/.test(b.werk ?? '') ? b.werk : '', info: b.info === true, foto: isFoto(b.foto) ? b.foto : '', gelezen: b.gelezen === true,
   gelezenOp: b.gelezen === true && isDag(b.gelezenOp) ? b.gelezenOp : null, pagina: b.gelezen === true || !Number.isInteger(b.pagina) ? null : getal(b.pagina, 20000), score: [1, 2, 3, 4, 5].includes(b.score) ? b.score : null,
   uitgeleend: tekst(b.uitgeleend, 100), uitgeleendOp: tekst(b.uitgeleend) && isDag(b.uitgeleendOp) ? b.uitgeleendOp : null, plaats: tekst(b.plaats, 100), staat: Object.hasOwn(STATEN, b.staat ?? '') ? b.staat ?? '' : '',
 });
@@ -31,6 +32,11 @@ export function lees(json) {
     leesdoel: Number.isInteger(t.leesdoel) && t.leesdoel > 0 && t.leesdoel < 1e4 ? t.leesdoel : null, sinds: Number.isInteger(t.sinds) && t.sinds >= 0 ? t.sinds : 1, stilTot: isDag(t.stilTot) ? t.stilTot : null, kleuren: geldig(t.kleuren) ? { hoofd: t.kleuren.hoofd, tweede: t.kleuren.tweede } : null };
 }
 export const exporteer = t => JSON.stringify({ app: 'boekenkast', ...t });
+export const fotosInGebruik = t => new Set(t.boeken.map(b => b.foto).filter(Boolean));
+/** Een back-up bevat ook de eigen coverfoto's die in gebruik zijn. */
+export const maakBestand = (t, fotos) => { const nodig = fotosInGebruik(t); return JSON.stringify({ app: 'boekenkast', ...t, fotos: Object.fromEntries(Object.entries(fotos).filter(([s]) => nodig.has(s))) }); };
+/** Haalt alleen geldige foto's uit een back-up; oudere back-ups hebben er geen. */
+export const leesFotos = json => Object.fromEntries(Object.entries(JSON.parse(json).fotos ?? {}).filter(([s, v]) => isFoto(s) && typeof v === 'string' && v.length < 1e6 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v)));
 
 export function voegToe(t, gegevens, lijst, op) {
   const b = maakBoek({ ...gegevens, lijst, op, id: t.volgend++ });

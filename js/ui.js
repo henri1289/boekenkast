@@ -1,3 +1,4 @@
+import { foto } from './foto.js';
 import { naam } from './toestand.js';
 
 const $ = id => document.getElementById(id);
@@ -46,8 +47,9 @@ export function meld(tekst) {
 export function cover(b) {
   let h = 0; for (const c of b.reeks || naam(b)) h = (h * 31 + c.codePointAt(0)) % 360;
   const nep = () => el('span', { class: 'cover nep', stijl: { background: `hsl(${h} 38% 34%)` }, 'aria-hidden': 'true' }, el('b', {}, b.reeks || naam(b)), b.deel !== null && b.deel !== undefined ? el('i', {}, String(b.deel)) : null);
-  if (!b.cover) return nep();
-  const img = el('img', { class: 'cover', src: b.cover, alt: '', loading: 'lazy', onerror: () => img.replaceWith(nep()) });
+  const src = foto(b.foto) ?? b.cover;
+  if (!src) return nep();
+  const img = el('img', { class: 'cover', src, alt: '', loading: 'lazy', onerror: () => img.replaceWith(nep()) });
   return img;
 }
 
