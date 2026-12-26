@@ -8,6 +8,7 @@ import { stopScan, tekenScan } from './schermen/scan.js';
 import { tekenLijst } from './schermen/lijst.js';
 import { tekenBoek } from './schermen/boek.js';
 import { tekenLezen } from './schermen/lezen.js';
+import { pasToe } from './schermen/kleuren.js';
 import { tekenMeer } from './schermen/meer.js';
 
 const $ = id => document.getElementById(id);
@@ -19,7 +20,7 @@ const ctx = {
   vandaag() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; },
   // sinds telt wijzigingen na de laatste back-up; een back-up zelf zet hem in fn weer op 0.
   wijzig(fn, stil) { ctx.t.sinds++; fn(ctx.t); bewaar(); if (!stil) teken(); },
-  vervang(t) { ctx.t = t; ctx.scan = null; bewaar(); teken(); },
+  vervang(t) { ctx.t = t; ctx.scan = null; bewaar(); pasToe(t.kleuren); teken(); },
   ga(s) { scherm = s; open = null; if (s === 'Scannen') ctx.scan = ctx.titel = null; teken(); scrollTo(0, 0); },
   open(id) { if (id !== null) plek = scrollY; open = id; teken(); scrollTo(0, id === null ? plek : 0); },
   scanNu() { ctx.ga('Scannen'); $('start-scan').click(); },
@@ -108,10 +109,11 @@ function teken() {
 }
 
 try { laad(); } catch { setTimeout(() => meld('Deze browser laat geen opslag toe. Je boeken worden niet bewaard.')); }
+pasToe(ctx.t.kleuren);
 teken();
 ctx.vulAan();
 addEventListener('online', () => ctx.vulAan());
-addEventListener('storage', e => { if (e.key === SLEUTEL && open === null) { laad(); teken(); } });
+addEventListener('storage', e => { if (e.key === SLEUTEL && open === null) { laad(); pasToe(ctx.t.kleuren); teken(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && scherm === 'Scannen' && !ctx.scan && open === null) teken(); });
 navigator.storage?.persist?.().catch(() => {});
 

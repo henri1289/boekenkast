@@ -1,9 +1,10 @@
 import { isIsbn } from './isbn.js';
+import { geldig } from './kleur.js';
 import { norm } from './titel.js';
 
 export const SLEUTEL = 'boekenkast';
 export const SOORTEN = { boek: 'Boek', manga: 'Manga', comic: 'Comic' };
-export const leeg = () => ({ v: 1, volgend: 1, boeken: [], laatsteBackup: null, leesdoel: null, sinds: 0, stilTot: null });
+export const leeg = () => ({ v: 1, volgend: 1, boeken: [], laatsteBackup: null, leesdoel: null, sinds: 0, stilTot: null, kleuren: null });
 export const STATEN = { '': 'Niet ingevuld', nieuw: 'Als nieuw', goed: 'Goed', gebruikt: 'Gebruikt', beschadigd: 'Beschadigd' };
 
 const tekst = (x, max = 500) => (typeof x === 'string' ? x.trim().slice(0, max) : '');
@@ -27,7 +28,7 @@ export function lees(json) {
   if (t?.v !== 1 || !Array.isArray(t.boeken) || t.boeken.some(b => !b || typeof b !== 'object')) throw new Error('ongeldig');
   const boeken = t.boeken.map((b, i) => ({ ...maakBoek(b), id: i + 1 }));
   return { v: 1, volgend: boeken.length + 1, boeken, laatsteBackup: isDag(t.laatsteBackup) ? t.laatsteBackup : null,
-    leesdoel: Number.isInteger(t.leesdoel) && t.leesdoel > 0 && t.leesdoel < 1e4 ? t.leesdoel : null, sinds: Number.isInteger(t.sinds) && t.sinds >= 0 ? t.sinds : 1, stilTot: isDag(t.stilTot) ? t.stilTot : null };
+    leesdoel: Number.isInteger(t.leesdoel) && t.leesdoel > 0 && t.leesdoel < 1e4 ? t.leesdoel : null, sinds: Number.isInteger(t.sinds) && t.sinds >= 0 ? t.sinds : 1, stilTot: isDag(t.stilTot) ? t.stilTot : null, kleuren: geldig(t.kleuren) ? { hoofd: t.kleuren.hoofd, tweede: t.kleuren.tweede } : null };
 }
 export const exporteer = t => JSON.stringify({ app: 'boekenkast', ...t });
 
