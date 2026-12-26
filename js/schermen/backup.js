@@ -1,9 +1,10 @@
 import { el, geefBestand, knop, meld } from '../ui.js';
-import { backupNodig, exporteer } from '../toestand.js';
+import { alleFotos } from '../foto.js';
+import { backupNodig, maakBestand } from '../toestand.js';
 
 export async function maakBackup(ctx) {
   const dag = ctx.vandaag();
-  if (!await geefBestand(`boekenkast-${dag}.json`, exporteer({ ...ctx.t, laatsteBackup: dag, sinds: 0 }), 'application/json')) return;
+  if (!await geefBestand(`boekenkast-${dag}.json`, maakBestand({ ...ctx.t, laatsteBackup: dag, sinds: 0 }, alleFotos()), 'application/json')) return;
   ctx.wijzig(x => { x.laatsteBackup = dag; x.sinds = 0; });
   meld('Back-up gemaakt. Bewaar het bestand in Bestanden of iCloud.');
 }

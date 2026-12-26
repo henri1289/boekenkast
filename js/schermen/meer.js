@@ -1,15 +1,16 @@
 import { el, geefBestand, knop, kaart, mut, meld, bevestigKnop, datumTekst, meervoud } from '../ui.js';
 import { kleurKaart } from './kleuren.js';
 import { maakBackup } from './backup.js';
-import { lees } from '../toestand.js';
+import { bewaarFotos } from '../foto.js';
+import { lees, leesFotos } from '../toestand.js';
 
 export function tekenMeer(root, ctx) {
   const { t } = ctx, plek = el('div'), wacht = t.boeken.filter(b => b.zoeken).length;
   const bestand = el('input', { type: 'file', accept: '.json,application/json', onchange: async () => {
     if (!bestand.files[0]) return;
-    let n; try { n = lees(await bestand.files[0].text()); } catch { plek.replaceChildren(el('p', { class: 'fout' }, 'Dit is geen geldige back-up van Boekenkast.')); return; }
+    let n, fotos; try { const json = await bestand.files[0].text(); n = lees(json); fotos = leesFotos(json); } catch { plek.replaceChildren(el('p', { class: 'fout' }, 'Dit is geen geldige back-up van Boekenkast.')); return; }
     plek.replaceChildren(el('p', {}, `Deze back-up heeft ${meervoud(n.boeken.length, 'boek', 'boeken')}. Terugzetten vervangt alles wat nu in de app staat (${meervoud(t.boeken.length, 'boek', 'boeken')}).`),
-      bevestigKnop('Back-up terugzetten', () => { ctx.vervang(n); meld('Je back-up staat terug.'); }, { class: 'link' }));
+      bevestigKnop('Back-up terugzetten', async () => { let ok = true; try { await bewaarFotos(fotos); } catch { ok = false; } ctx.vervang(n); meld(ok ? 'Je back-up staat terug.' : 'Je boeken staan terug, maar je eigen coverfoto\'s bewaren lukte niet.'); }, { class: 'link' }));
   } });
   root.append(...[el('h1', {}, 'Meer'),
     kaart(el('h3', {}, 'Back-up'), mut(t.laatsteBackup ? `Laatste back-up: ${datumTekst(t.laatsteBackup)}.` : 'Nog geen back-up gemaakt.', ' Je boeken staan alleen op dit toestel. Verwijder je de app zonder back-up, dan ben je ze kwijt. De app herinnert je na 30 dagen.'),

@@ -1,11 +1,21 @@
 import { BRONNAAM } from '../prijs.js';
 import { el, knop, kaart, mut, cover, meld, veld, prijsVeld, leesPrijs, bevestigKnop, datumTekst, euro, meervoud } from '../ui.js';
+import { maakFoto } from '../foto.js';
 import { leesKaart } from './lezen.js';
-import { SOORTEN, STATEN, exemplaren, naam, verwijder, voegExemplaar, voegToe, wijzigBoek } from '../toestand.js';
+import { SOORTEN, STATEN, exemplaren, naam, verwijder, voegExemplaar, voegToe, wijzigBoek, zetLees } from '../toestand.js';
 
-/** Samenvatting, bladzijden en jaar. */
-const infoKaart = (b, geprobeerd) => kaart(el('h3', {}, 'Over dit boek'), (b.paginas || b.jaar) && el('p', { class: 'feiten' }, [b.paginas && meervoud(b.paginas, 'pagina', "pagina's"), b.jaar && `uitgegeven in ${b.jaar}`].filter(Boolean).join(' · ')),
+/** Samenvatting, bladzijden en jaar. Ontbreken de bladzijden, dan kun je ze hier meteen invullen. */
+function infoKaart(ctx, b, klaar, geprobeerd) {
+  const p = el('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: 'Bv. 192' });
+  const vraag = !b.paginas && (b.info || geprobeerd) && el('form', { class: 'zij', onsubmit: e => {
+    e.preventDefault();
+    const n = /^\d{1,5}$/.test(p.value.trim()) ? Number(p.value) : 0;
+    if (!n || n > 20000) { meld("Vul het aantal pagina's in, bijvoorbeeld 192."); p.focus(); return; }
+    ctx.wijzig(t => zetLees(t, b.id, { paginas: n }), true); p.blur(); klaar(); meld("Aantal pagina's bewaard.");
+  } }, veld("Aantal pagina's (niet gevonden)", p), el('button', { class: 'link' }, 'Bewaar'));
+  return kaart(el('h3', {}, 'Over dit boek'), (b.paginas || b.jaar) && el('p', { class: 'feiten' }, [b.paginas && meervoud(b.paginas, 'pagina', "pagina's"), b.jaar && `uitgegeven in ${b.jaar}`].filter(Boolean).join(' · ')), vraag,
   b.synopsis ? el('p', {}, b.synopsis) : mut(b.info ? 'Geen samenvatting gevonden. Je kunt er hieronder zelf een invullen.' : geprobeerd ? 'Info ophalen lukt nu niet. De app probeert het later opnieuw.' : 'Info opzoeken…'));
+}
 
 function exemplaarKaart(ctx, b) {
   const alle = exemplaren(ctx.t, b);
@@ -54,20 +64,34 @@ export function tekenBoek(root, ctx, id) {
     if (v.titel.value.trim() && v.titel.value !== b.titel) wat.zoeken = false;
     // Alleen echte wijzigingen bewaren: intussen kunnen gegevens opgezocht zijn.
     if (!nieuw) for (const k of Object.keys(wat)) if (wat[k] === b[k]) delete wat[k];
-    ctx.wijzig(t => { nieuw ? voegToe(t, wat, lijst, ctx.vandaag()) : wijzigBoek(t, id, { ...wat, lijst }); }, true);
+    ctx.wijzig(t => { nieuw ? voegToe(t, { ...wat, foto: eigenFoto }, lijst, ctx.vandaag()) : wijzigBoek(t, id, { ...wat, lijst }); }, true);
     ctx.vulExtra(); ctx.open(null); meld(lijst !== b.lijst && !nieuw ? (lijst === 'collectie' ? 'Verhuisd naar je collectie.' : 'Verhuisd naar je wishlist.') : 'Bewaard.');
   };
   const basis = [veld('Titel', v.titel), veld('Auteur', v.auteurs), el('div', { class: 'breed' }, veld('Reeks', v.reeks), veld('Deel', v.deel)), veld('Soort', soort), el('div', { class: 'twee' }, veld("Pagina's", v.paginas), veld('Jaar', v.jaar)), veld('Samenvatting', v.synopsis)];
   if (!nieuw) meer.append(el('summary', {}, 'Titel, reeks en boekinfo aanpassen'), ...basis);
-  let vak = nieuw ? null : infoKaart(b);
-  if (!nieuw && !b.info && !b.zoeken) ctx.vulInfo().then(() => {
-    const nu = ctx.t.boeken.find(x => x.id === id);
-    if (nu && vak.isConnected) { const n = infoKaart(nu, true); vak.replaceWith(n); vak = n; }
-  });
+  const nuBoek = () => ctx.t.boeken.find(x => x.id === id);
+  let lees = !nieuw && !wens ? leesKaart(ctx, id) : null, eigenFoto = '';
+  const verversInfo = geprobeerd => { const nu = nuBoek(); if (!nu || !vak.isConnected) return; const n = infoKaart(ctx, nu, () => verversInfo(true), geprobeerd); vak.replaceWith(n); vak = n; if (nu.paginas && !v.paginas.value) v.paginas.value = nu.paginas; if (lees) { const l = leesKaart(ctx, id); lees.replaceWith(l); lees = l; } };
+  let vak = nieuw ? null : infoKaart(ctx, b, () => verversInfo(true));
+  // Eigen coverfoto: meteen bewaren, en alleen de cover vervangen zodat ingevulde velden blijven staan.
+  const beeld = el('div', { class: 'beeld' }), fotoVak = el('div');
+  const tekenFoto = () => {
+    const nu = nieuw ? { ...b, titel: v.titel.value || 'Nieuw boek', foto: eigenFoto } : nuBoek(), heeft = nu.foto || nu.cover;
+    beeld.replaceChildren(...(nieuw && !eigenFoto ? [] : [cover(nu)]));
+    const kies = el('input', { type: 'file', accept: 'image/*', onchange: async () => {
+      const f = kies.files[0]; if (!f) return;
+      meld('Foto verwerken…');
+      try { const s = await maakFoto(f); if (nieuw) eigenFoto = s; else ctx.wijzig(t => zetLees(t, id, { foto: s }), true); tekenFoto(); meld('Coverfoto bewaard.'); } catch { meld('Deze foto kon niet bewaard worden. Probeer een andere.'); }
+    } });
+    fotoVak.replaceChildren(...[el('label', { class: `${heeft ? 'stil' : 'link'} bestand` }, heeft ? 'Andere coverfoto kiezen' : 'Coverfoto toevoegen', kies), !heeft && mut('Leg het boek recht en laat de cover het beeld vullen.'),
+      nu.foto && knop('Eigen foto wissen', () => { if (nieuw) eigenFoto = ''; else ctx.wijzig(t => zetLees(t, id, { foto: '' }), true); tekenFoto(); }, { class: 'stil' })].filter(Boolean));
+  };
+  tekenFoto();
+  if (!nieuw && !b.info && !b.zoeken) ctx.vulInfo().then(() => verversInfo(true));
   root.append(...[knop('‹ Terug', () => ctx.open(null), { class: 'terug' }),
-    el('header', { class: 'kop' }, !nieuw && cover(b), el('div', {}, el('h1', {}, nieuw ? 'Boek toevoegen' : naam(b)), !nieuw && mut(wens ? 'Op je wishlist' : 'In je collectie', b.op && ` sinds ${datumTekst(b.op)}`), b.uitgever && mut(b.uitgever), b.code && mut(`Barcode ${b.code}`))),
-    wens && !nieuw && knop('Gekocht', bewaar('collectie'), { class: 'hoofd' }),
-    !wens && !nieuw && leesKaart(ctx, id), !nieuw && vak, !wens && !nieuw && leenKaart(ctx, id), !wens && !nieuw && exemplaarKaart(ctx, b),
+    el('header', { class: 'kop' }, beeld, el('div', {}, el('h1', {}, nieuw ? 'Boek toevoegen' : naam(b)), !nieuw && mut(wens ? 'Op je wishlist' : 'In je collectie', b.op && ` sinds ${datumTekst(b.op)}`), b.uitgever && mut(b.uitgever), b.code && mut(`Barcode ${b.code}`))),
+    fotoVak, wens && !nieuw && knop('Gekocht', bewaar('collectie'), { class: 'hoofd' }),
+    lees, !nieuw && vak, !wens && !nieuw && leenKaart(ctx, id), !wens && !nieuw && exemplaarKaart(ctx, b),
     kaart(!nieuw && el('h3', {}, wens ? 'Prijs en notitie' : 'Prijs, plaats en notitie'), nieuw && basis, el('div', { class: 'twee' }, veld(wens ? 'Prijs in de winkel (€)' : 'Zelf betaald (€)', v.betaald), veld('Waarde (€)', v.waarde)),
       mut(BRONNAAM[b.bron] ? `Waarde: ${BRONNAAM[b.bron]}. Je kunt ze aanpassen.` : 'Laat waarde leeg, dan zoekt of schat de app ze.'),
       !wens && [veld('Gekocht op', v.gekocht), mut('Weet je het niet meer? Maak de datum leeg, dan telt het boek niet mee in de grafiek.')], !wens && el('div', { class: 'twee' }, veld('Plaats', plaats), veld('Staat', staat)), el('datalist', { id: 'plaatsen' }, plaatsen.map(p => el('option', { value: p }))), veld('Notitie', v.notitie), !nieuw && meer,

@@ -76,7 +76,7 @@ function resultaat(ctx) {
   const volgende = s.code ? knop('Volgende scannen', () => ctx.scanNu(), { class: 'hoofd' })
     : knop('Nog een titel zoeken', () => { ctx.ga('Scannen'); document.getElementById('titelzoek').focus(); }, { class: 'hoofd' });
 
-  if (s.net) { const b = t.boeken.find(x => x.id === s.id); if (b) uit.push(kaart(rij(b), mut('Tik op het boek om iets aan te passen.'))); uit.push(volgende); return uit; }
+  if (s.net) { const b = t.boeken.find(x => x.id === s.id); if (b) uit.push(kaart(rij(b), mut('Tik op het boek om een coverfoto, pagina\'s of iets anders aan te vullen.'))); uit.push(volgende); return uit; }
   if (boeken.length) uit.push(kaart(boeken.map(rij)));
   if (status === 'heb') {
     uit.push(volgende, knop('Nog een exemplaar toevoegen', () => { let n; ctx.wijzig(x => { n = voegExemplaar(x, bestaand.id, ctx.vandaag()); }, true); ctx.open(n.id); meld('Exemplaar toegevoegd. Vul in wat je betaalde.'); }, { class: 'link' }));
