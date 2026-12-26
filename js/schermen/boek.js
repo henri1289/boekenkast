@@ -74,7 +74,7 @@ export function tekenBoek(root, ctx, id) {
     const reeks = v.reeks.value.trim(), deel = leesDeel(v.deel.value);
     if (deel === undefined) { meld('Vul bij deel een getal in.'); v.deel.focus(); return; }
     if (!reeks && deel !== null) { meld('Vul ook de naam van de reeks in.'); v.reeks.focus(); return; }
-    ctx.wijzig(t => zetLees(t, id, { reeks, deel }), true); Object.assign(b, { reeks, deel }); tekenFoto();
+    ctx.wijzig(t => zetLees(t, id, { reeks, deel, reeksNa: true }), true); Object.assign(b, { reeks, deel }); tekenFoto();
     document.activeElement?.blur(); meld(reeks ? `Staat nu in de reeks "${reeks}"${deel === null ? '' : ` als deel ${v.deel.value.trim()}`}.` : 'Uit de reeks gehaald.');
   } }, reeksVelden, el('button', { class: 'link' }, 'Reeks bewaren')), reeksLijst(ctx.t));
   const basis = [veld('Titel', v.titel), veld('Auteur', v.auteurs), nieuw && [reeksVelden, reeksLijst(ctx.t)], veld('Soort', soort), el('div', { class: 'twee' }, veld("Pagina's", v.paginas), veld('Jaar', v.jaar)), veld('Samenvatting', v.synopsis)];
