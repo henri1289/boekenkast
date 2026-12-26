@@ -1,4 +1,5 @@
 import { el, geefBestand, knop, kaart, mut, meld, bevestigKnop, datumTekst, meervoud } from '../ui.js';
+import { kleurKaart } from './kleuren.js';
 import { maakBackup } from './backup.js';
 import { lees } from '../toestand.js';
 
@@ -13,6 +14,7 @@ export function tekenMeer(root, ctx) {
   root.append(...[el('h1', {}, 'Meer'),
     kaart(el('h3', {}, 'Back-up'), mut(t.laatsteBackup ? `Laatste back-up: ${datumTekst(t.laatsteBackup)}.` : 'Nog geen back-up gemaakt.', ' Je boeken staan alleen op dit toestel. Verwijder je de app zonder back-up, dan ben je ze kwijt. De app herinnert je na 30 dagen.'),
       knop('Back-up maken', () => maakBackup(ctx), { class: 'hoofd' }), el('label', { class: 'link bestand' }, 'Back-up terugzetten', bestand), plek),
+    kleurKaart(ctx),
     ctx.beschadigd && kaart(el('h3', {}, 'Oude gegevens onleesbaar'), mut('De app kon je vorige gegevens niet lezen. Ze zijn apart bewaard.'), knop('Bestand delen', () => geefBestand('boekenkast-onleesbaar.txt', ctx.beschadigd, 'text/plain'), { class: 'link' })),
     wacht > 0 && kaart(el('h3', {}, 'Nog op te zoeken'), mut(`${meervoud(wacht, 'boek wacht', 'boeken wachten')} op gegevens. Dat gebeurt vanzelf als je internet hebt.`), knop('Nu opzoeken', async () => { meld('Bezig met opzoeken…'); const n = await ctx.vulAan(); meld(n ? `${meervoud(n, 'boek', 'boeken')} aangevuld.` : 'Er is niets nieuws gevonden.'); }, { class: 'link' })),
     kaart(el('h3', {}, 'Waarde van je boeken'), mut('De app zoekt een nieuwprijs bij de Franse nationale bibliotheek, Apple en Google Books. Vindt hij niets, dan geeft hij een ruwe schatting op basis van soort en taal. Die herken je aan "ca.". Het is geen verzamelaarsprijs. Wat je zelf invult, blijft altijd staan.'),
