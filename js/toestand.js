@@ -18,7 +18,9 @@ export const maakBoek = b => ({
   reeks: tekst(b.reeks), deel: getal(b.deel, 99999), soort: Object.hasOwn(SOORTEN, b.soort) ? b.soort : 'boek', cover: /^https:\/\//.test(b.cover ?? '') ? b.cover : '',
   betaald: getal(b.betaald, 1e6), waarde: getal(b.waarde, 1e6), bron: BRONNEN.includes(b.bron) ? b.bron : '', gekocht: isDag(b.gekocht) ? b.gekocht : null,
   notitie: tekst(b.notitie, 5000), lijst: b.lijst === 'wishlist' ? 'wishlist' : 'collectie', op: tekst(b.op, 10), zoeken: b.zoeken === true,
-  synopsis: tekst(b.synopsis, 3000), paginas: getal(b.paginas, 20000) || null, jaar: getal(b.jaar, 2200) || null, werk: /^\/works\/OL\d+W$/.test(b.werk ?? '') ? b.werk : '', info: b.info === true, foto: isFoto(b.foto) ? b.foto : '', gelezen: b.gelezen === true,
+  synopsis: tekst(b.synopsis, 3000), paginas: getal(b.paginas, 20000) || null, jaar: getal(b.jaar, 2200) || null, werk: /^\/works\/OL\d+W$/.test(b.werk ?? '') ? b.werk : '', info: b.info === true, foto: isFoto(b.foto) ? b.foto : '',
+  // reeksNa: Inventaire heeft dit boek nagekeken, of jij hebt de reeks daarna zelf gekozen. vorig: de reeks van voor het nakijken.
+  reeksNa: b.reeksNa === true, reeksId: /^(wd:Q\d+|inv:[a-f0-9]{32})$/.test(b.reeksId ?? '') ? b.reeksId : '', vorig: b.vorig && typeof b.vorig === 'object' ? { reeks: tekst(b.vorig.reeks), deel: getal(b.vorig.deel, 99999) } : null, gelezen: b.gelezen === true,
   gelezenOp: b.gelezen === true && isDag(b.gelezenOp) ? b.gelezenOp : null, pagina: b.gelezen === true || !Number.isInteger(b.pagina) ? null : getal(b.pagina, 20000), score: [1, 2, 3, 4, 5].includes(b.score) ? b.score : null,
   uitgeleend: tekst(b.uitgeleend, 100), uitgeleendOp: tekst(b.uitgeleend) && isDag(b.uitgeleendOp) ? b.uitgeleendOp : null, plaats: tekst(b.plaats, 100), staat: Object.hasOwn(STATEN, b.staat ?? '') ? b.staat ?? '' : '',
 });
@@ -68,9 +70,29 @@ export const reeksNamen = t => { const m = new Map(); for (const b of t.boeken) 
 export function maakReeks(t, reeks, keuze, oud = '') {
   // Eerst alle exemplaren opzoeken: de sleutel van een boek zonder barcode hangt mee af van zijn reeks.
   const werk = keuze.map(({ id, deel }) => { const k = sleutel(t.boeken.find(b => b.id === id)); return { deel, ids: t.boeken.filter(b => sleutel(b) === k).map(b => b.id) }; });
-  if (oud) for (const b of t.boeken.filter(x => zelfdeReeks(x.reeks, oud))) wijzigBoek(t, b.id, { reeks: '', deel: null });
-  for (const { ids, deel } of werk) for (const id of ids) wijzigBoek(t, id, { reeks, deel });
+  if (oud) for (const b of t.boeken.filter(x => zelfdeReeks(x.reeks, oud))) wijzigBoek(t, b.id, { reeks: '', deel: null, reeksNa: true });
+  for (const { ids, deel } of werk) for (const id of ids) wijzigBoek(t, id, { reeks, deel, reeksNa: true });
 }
+/** Verwerkt wat Inventaire vond. Dat gaat voor op de huidige reeks. Geeft het aantal gewijzigde boeken terug. */
+export function verwerkReeksen(t, gevonden) {
+  let n = 0; const zonder = [], nieuweNaam = new Map();
+  const zet = (b, reeks, deel, extra = {}) => { const anders = b.reeks !== reeks || b.deel !== deel; if (anders) n++; wijzigBoek(t, b.id, { reeksNa: true, ...extra, ...(anders ? { reeks, deel, vorig: { reeks: b.reeks, deel: b.deel } } : {}) }); };
+  for (const [id, g] of gevonden) {
+    const b = t.boeken.find(x => x.id === id);
+    if (!b || b.reeksNa) continue;
+    const cover = !b.cover && g.cover ? { cover: g.cover } : {};
+    if (!g.reeks) { zonder.push(id); wijzigBoek(t, id, { reeksNa: true, ...cover }); continue; }
+    // Dezelfde reeks die jij na het nakijken een andere naam gaf, houdt jouw naam.
+    const zelfde = t.boeken.find(x => x.reeksNa && x.reeksId === g.reeksId && x.reeks), naam = zelfde?.reeks ?? g.reeks;
+    if (norm(b.reeks)) { const k = norm(b.reeks); nieuweNaam.set(k, (nieuweNaam.get(k) ?? new Set()).add(naam)); }
+    zet(b, naam, g.deel ?? b.deel, { reeksId: g.reeksId, ...cover });
+  }
+  // Boeken die Inventaire niet kent, verhuizen mee met hun reeks. Zo valt die niet in twee stukken uiteen.
+  for (const id of zonder) { const b = t.boeken.find(x => x.id === id), s = nieuweNaam.get(norm(b.reeks)); if (s?.size === 1) zet(b, [...s][0], b.deel); }
+  return n;
+}
+/** Zet de reeksen van voor het nakijken terug. */
+export function reeksenTerug(t) { for (const b of t.boeken.filter(x => x.vorig)) wijzigBoek(t, b.id, { ...b.vorig, vorig: null, reeksId: '', reeksNa: true }); }
 /** Uitgelezen boeken en bladzijden in een jaar; exemplaren tellen één keer. */
 export function leesjaar(boeken, jaar) {
   const l = bundel(boeken).map(x => x.b).filter(b => b.gelezenOp?.startsWith(`${jaar}-`));

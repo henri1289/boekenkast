@@ -1,5 +1,5 @@
 /** Vergelijkbare vorm: kleine letters, zonder accenten, leestekens of lidwoord vooraan. */
-export const norm = s => (s ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^(the|de|het|een|le|la|les|l) (?=.)/, '');
+export const norm = s => (s ?? '').replace(/×/g, 'x').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^(the|de|het|een|le|la|les|l) (?=.)/, '');
 
 const DEEL = /^(.*?)[\s,.:;(\-–]*(?:\b(?:vol(?:ume)?|deel|tome|dl|bd|band|no|nr|issue)\b\.?|\bT(?=\.?\s?\d)\.?|#|巻|第)\s*(\d{1,4})\b/iu;
 const LOS = /^(.*?\p{L}.*?)[\s,:(\-–]+(\d{1,3})\)?$/u;

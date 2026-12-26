@@ -1,8 +1,9 @@
 import { el, knop, meld } from './ui.js';
 import { norm } from './titel.js';
-import { SLEUTEL, exporteer, fotosInGebruik, leeg, lees, wensDelen, wijzigBoek } from './toestand.js';
+import { SLEUTEL, exporteer, fotosInGebruik, leeg, lees, verwerkReeksen, wensDelen, wijzigBoek } from './toestand.js';
 import { zoekBoek, zoekTitel } from './opzoek.js';
 import { laadFotos } from './foto.js';
+import { zoekReeksen } from './inventaire.js';
 import { zoekPrijs } from './prijs.js';
 import { zoekInfo } from './info.js';
 import { stopScan, tekenScan } from './schermen/scan.js';
@@ -15,7 +16,7 @@ import { tekenMeer } from './schermen/meer.js';
 
 const $ = id => document.getElementById(id);
 const SCHERMEN = { Collectie: (r, c) => tekenLijst(r, c, 'collectie'), Scannen: tekenScan, Wishlist: (r, c) => tekenLijst(r, c, 'wishlist'), Lezen: tekenLezen, Meer: tekenMeer };
-let scherm = 'Collectie', open = null, plek = 0, infoBezig = null;
+let scherm = 'Collectie', open = null, plek = 0, infoBezig = null, reeksBezig = null;
 
 const ctx = {
   t: leeg(), scan: null, titel: null, beschadigd: null, teken,
@@ -69,7 +70,26 @@ const ctx = {
       }
     })().finally(() => { infoBezig = null; });
   },
-  async vulExtra() { await Promise.all([ctx.vulPrijzen(), ctx.vulInfo()]); },
+  /** Kijkt reeksen en ontbrekende covers na bij Inventaire. Geeft het aantal gewijzigde boeken, of null zonder internet. */
+  vulReeksen() {
+    return reeksBezig ??= (async () => {
+      const wacht = ctx.t.boeken.filter(b => !b.reeksNa && !b.zoeken && b.titel);
+      if (!wacht.length) return 0;
+      // Per 20 boeken. Valt het internet weg, dan telt wat al gevonden is; de rest volgt bij de volgende keer openen.
+      const gevonden = new Map(), haal = url => fetch(url, { signal: AbortSignal.timeout(25000), credentials: 'omit' });
+      let af = true;
+      for (let i = 0; i < wacht.length && af; i += 20) {
+        try { for (const [id, g] of await zoekReeksen(wacht.slice(i, i + 20), haal)) gevonden.set(id, g); } catch { af = false; }
+      }
+      // Onbekende boeken pas afvinken als alles nagekeken is: misschien verhuizen ze nog mee met hun reeks.
+      if (!af) for (const [id, g] of gevonden) if (!g.reeks) gevonden.delete(id);
+      const n = verwerkReeksen(ctx.t, gevonden);
+      if (n) ctx.t.sinds++;
+      bewaar(); ververs();
+      return af || n ? n : null;
+    })().catch(() => null).finally(() => { reeksBezig = null; });
+  },
+  async vulExtra() { await Promise.all([ctx.vulPrijzen(), ctx.vulInfo(), ctx.vulReeksen()]); },
   async vulAan() {
     let n = 0;
     for (const code of new Set(ctx.t.boeken.filter(b => b.zoeken && b.code).map(b => b.code))) {
@@ -116,6 +136,7 @@ teken();
 // Alleen opruimen als de boekenlijst goed gelezen is, anders zouden foto's onterecht verdwijnen.
 laadFotos(ctx.beschadigd || !ctx.t.boeken.length ? null : fotosInGebruik(ctx.t)).then(n => { if (n) ververs(); }).catch(() => {});
 ctx.vulAan();
+ctx.vulReeksen().then(n => { if (n) meld(`Reeksen nagekeken: ${n} ${n === 1 ? 'boek' : 'boeken'} aangepast.`); });
 addEventListener('online', () => ctx.vulAan());
 addEventListener('storage', e => { if (e.key === SLEUTEL && open === null) { laad(); pasToe(ctx.t.kleuren); teken(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && scherm === 'Scannen' && !ctx.scan && open === null) teken(); });
