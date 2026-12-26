@@ -1,7 +1,7 @@
-const VERSIE = 'cb4eb3e9d0', BESTANDEN = ['./','./icons/icon-180.png','./icons/icon-512.png','./index.html','./js/barcode.js','./js/camera.js','./js/foto.js','./js/info.js','./js/isbn.js','./js/kleur.js','./js/main.js','./js/opzoek.js','./js/periode.js','./js/prijs.js','./js/schermen/backup.js','./js/schermen/boek.js','./js/schermen/grafiek.js','./js/schermen/kleuren.js','./js/schermen/lezen.js','./js/schermen/lijst.js','./js/schermen/meer.js','./js/schermen/reeks.js','./js/schermen/scan.js','./js/schermen/zoektitel.js','./js/sorteer.js','./js/titel.js','./js/toestand.js','./js/ui.js','./manifest.webmanifest','./stijl.css'];
+const VERSIE = '42f835ad5f', BESTANDEN = ['./','./icons/icon-180.png','./icons/icon-512.png','./index.html','./js/barcode.js','./js/camera.js','./js/foto.js','./js/info.js','./js/inventaire.js','./js/isbn.js','./js/kleur.js','./js/main.js','./js/opzoek.js','./js/periode.js','./js/prijs.js','./js/schermen/backup.js','./js/schermen/boek.js','./js/schermen/grafiek.js','./js/schermen/kleuren.js','./js/schermen/lezen.js','./js/schermen/lijst.js','./js/schermen/meer.js','./js/schermen/reeks.js','./js/schermen/scan.js','./js/schermen/zoektitel.js','./js/sorteer.js','./js/titel.js','./js/toestand.js','./js/ui.js','./manifest.webmanifest','./stijl.css'];
 // De eerste regel wordt gemaakt door maak-versie.sh.
 const NAAM = `boekenkast-${VERSIE}`, COVERS = 'covers-boekenkast';
-const COVERHOSTS = ['covers.openlibrary.org', 'cover.openbd.jp', 'books.google.com'];
+const COVERHOSTS = ['covers.openlibrary.org', 'cover.openbd.jp', 'books.google.com', 'inventaire.io'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(NAAM).then(c => c.addAll(BESTANDEN.map(b => new Request(b, { cache: 'reload' })))));
