@@ -2,6 +2,7 @@ import { BRONNAAM } from '../prijs.js';
 import { el, knop, kaart, mut, cover, meld, veld, prijsVeld, leesPrijs, bevestigKnop, datumTekst, euro, meervoud } from '../ui.js';
 import { maakFoto } from '../foto.js';
 import { leesDeel, reeksLijst } from './reeks.js';
+import { ookBij } from './vrienden.js';
 import { leesKaart } from './lezen.js';
 import { SOORTEN, STATEN, exemplaren, naam, verwijder, voegExemplaar, voegToe, wijzigBoek, zetLees } from '../toestand.js';
 
@@ -99,7 +100,7 @@ export function tekenBoek(root, ctx, id) {
   tekenFoto();
   if (!nieuw && !b.info && !b.zoeken) ctx.vulInfo().then(() => verversInfo(true));
   root.append(...[knop('‹ Terug', () => ctx.open(null), { class: 'terug' }),
-    el('header', { class: 'kop' }, beeld, el('div', {}, el('h1', {}, nieuw ? 'Boek toevoegen' : naam(b)), !nieuw && mut(wens ? 'Op je wishlist' : 'In je collectie', b.op && ` sinds ${datumTekst(b.op)}`), !nieuw && b.auteurs && el('p', { class: 'auteurs' }, b.auteurs.split(',').map(a => a.trim()).filter(Boolean).map(a => knop(a, () => ctx.naarAuteur(a), { class: 'auteur', 'aria-label': `Meer boeken van ${a}` }))), b.uitgever && mut(b.uitgever), b.code && mut(`Barcode ${b.code}`))),
+    el('header', { class: 'kop' }, beeld, el('div', {}, el('h1', {}, nieuw ? 'Boek toevoegen' : naam(b)), !nieuw && mut(wens ? 'Op je wishlist' : 'In je collectie', b.op && ` sinds ${datumTekst(b.op)}`), !nieuw && ookBij(ctx, b), !nieuw && b.auteurs && el('p', { class: 'auteurs' }, b.auteurs.split(',').map(a => a.trim()).filter(Boolean).map(a => knop(a, () => ctx.naarAuteur(a), { class: 'auteur', 'aria-label': `Meer boeken van ${a}` }))), b.uitgever && mut(b.uitgever), b.code && mut(`Barcode ${b.code}`))),
     fotoVak, wens && !nieuw && knop('Gekocht', bewaar('collectie'), { class: 'hoofd' }),
     lees, !nieuw && vak, !nieuw && reeksKaart(), !wens && !nieuw && leenKaart(ctx, id), !wens && !nieuw && exemplaarKaart(ctx, b),
     kaart(!nieuw && el('h3', {}, wens ? 'Prijs en notitie' : 'Prijs, plaats en notitie'), nieuw && basis, el('div', { class: 'twee' }, veld(wens ? 'Prijs in de winkel (€)' : 'Zelf betaald (€)', v.betaald), veld('Waarde (€)', v.waarde)),
