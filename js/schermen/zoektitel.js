@@ -1,6 +1,7 @@
 import { el, knop, kaart, mut, cover, meervoud } from '../ui.js';
 import { leesCode } from '../isbn.js';
-import { zoekAuteur, zoekTitel } from '../opzoek.js';
+import { zoekAuteur, zoekBibliotheek, zoekTitel } from '../opzoek.js';
+import { norm } from '../titel.js';
 import { andereUitgave, filter, naam, vanAuteur } from '../toestand.js';
 
 let soort = 'titel';
@@ -11,6 +12,16 @@ export function startZoek(ctx, q, op, bewaarVorige = !ctx.titel) {
   const z = ctx.titel = { q, soort: op, bezig: true, status: '', lijst: [], toon: 12 };
   ctx.teken(); scrollTo(0, 0);
   (op === 'auteur' ? zoekAuteur : zoekTitel)(q, ctx.haal).then(r => { Object.assign(z, r, { bezig: false }); if (ctx.titel === z && !ctx.scan && ctx.opScan()) ctx.teken(); });
+}
+
+/** Zoekt verder in de catalogus van de Koninklijke Bibliotheek en zet nieuwe boeken bij de resultaten. */
+function zoekVerder(ctx, z) {
+  z.verder = 'bezig'; ctx.teken();
+  zoekBibliotheek(z.q, url => fetch(url, { signal: AbortSignal.timeout(65000), credentials: 'omit' }), ctx.haal).then(r => {
+    const k = b => `${norm(b.titel)}|${norm(b.auteurs)}`, al = new Set(z.lijst.map(k)), nieuw = r.lijst.filter(b => !al.has(k(b)));
+    z.lijst = [...nieuw, ...z.lijst]; z.toon += nieuw.length; z.verder = r.status === 'offline' ? 'fout' : nieuw.length ? 'klaar' : 'niets';
+    if (ctx.titel === z && !ctx.scan && ctx.opScan() && !document.activeElement?.matches('input')) ctx.teken();
+  });
 }
 
 /** Zoekveld met de keuze titel of auteur. Een ingetikt ISBN wordt behandeld als een scan. */
@@ -43,5 +54,8 @@ export function tekenTitels(root, ctx, opCode, kies) {
       z.bezig ? el('p', { class: 'laadt', role: 'status' }, 'Zoeken…')
         : z.lijst.length ? [...z.lijst.slice(0, z.toon).map(online), rest > 0 && knop(`Toon nog ${meervoud(rest, 'boek', 'boeken')}`, () => { const y = scrollY; z.toon = Infinity; ctx.teken(); scrollTo(0, y); }, { class: 'link' })]
           : mut(z.status === 'offline' ? 'Online zoeken lukt nu niet. Probeer later opnieuw of vul het boek zelf in.' : opAuteur ? 'Geen boeken van deze auteur gevonden. Probeer alleen de achternaam.' : 'Niets gevonden. Probeer een kortere titel, of vul het boek zelf in.')),
+    !z.bezig && !opAuteur && (z.verder === 'bezig' ? kaart(el('p', { class: 'laadt', role: 'status' }, 'Zoeken in de Nederlandse bibliotheek… Dit kan een minuut duren.'))
+      : z.verder ? z.verder !== 'klaar' && mut(z.verder === 'fout' ? 'De Nederlandse bibliotheek antwoordt nu niet. Probeer het later opnieuw.' : 'Ook in de Nederlandse bibliotheek niets anders gevonden.')
+        : knop('Nederlandstalig boek? Zoek verder', () => zoekVerder(ctx, z), { class: 'link' })),
     !z.bezig && zelf].filter(Boolean));
 }

@@ -15,7 +15,7 @@ function verwerk(ctx, code) {
   const { status } = zoekCode(ctx.t, code);
   if (ctx.titel) ctx.onthoud();
   ctx.titel = null;
-  ctx.scan = { code, bezig: false, uitslag: null, titel: '', prijs: '', waarde: null, waardeVeld: null };
+  ctx.scan = { code, bezig: false, uitslag: null, titel: '', auteurs: '', prijs: '', waarde: null, waardeVeld: null };
   if (status === 'nieuw' && isIsbn(code)) {
     const s = ctx.scan; s.bezig = true;
     ctx.zoek(code).then(async r => {
@@ -100,6 +100,7 @@ function resultaat(ctx) {
       ctx.wijzig(x => wijzigBoek(x, b.id, { code: s.code, ...(b.cover ? {} : { cover: gevonden.cover }), ...(b.bron === 'schatting' ? { waarde: null, bron: '' } : {}), info: false })); ctx.vulExtra(); meld('Barcode gekoppeld.');
     }, { class: 'link' })])));
   const titel = el('input', { type: 'text', value: s.titel, autocomplete: 'off', oninput: () => { s.titel = titel.value; } });
+  const auteurs = el('input', { type: 'text', value: s.auteurs, autocomplete: 'off', oninput: () => { s.auteurs = auteurs.value; } });
   const prijs = prijsVeld(null, { value: s.prijs, oninput: () => { s.prijs = prijs.value; } });
   const al = el('input', { type: 'checkbox', checked: langer, onchange: () => { langer = al.checked; } });
   if (gevonden) s.waardeVeld = mut(waardeZin(s));
@@ -108,13 +109,13 @@ function resultaat(ctx) {
     if (p === undefined) { meld('Vul de prijs in als 12,50.'); prijs.focus(); return; }
     if (!gevonden && !isIsbn(s.code) && !titel.value.trim()) { meld('Vul eerst een titel in, met het nummer erbij.'); titel.focus(); return; }
     s.net = lijst;
-    ctx.wijzig(x => { s.id = voegToe(x, { ...gevonden, ...(gevonden ? {} : { titel: titel.value, soort: isIsbn(s.code) ? 'boek' : 'comic' }), code: s.code, betaald: p, ...s.waarde, gekocht: lijst === 'collectie' && !langer ? ctx.vandaag() : null, zoeken: !gevonden && isIsbn(s.code) && s.uitslag?.status !== 'onbekend' }, lijst, ctx.vandaag()).id; });
+    ctx.wijzig(x => { s.id = voegToe(x, { ...gevonden, ...(gevonden ? {} : { titel: titel.value, auteurs: auteurs.value, soort: isIsbn(s.code) ? 'boek' : 'comic' }), code: s.code, betaald: p, ...s.waarde, gekocht: lijst === 'collectie' && !langer ? ctx.vandaag() : null, zoeken: !gevonden && isIsbn(s.code) && s.uitslag?.status !== 'onbekend' }, lijst, ctx.vandaag()).id; });
     ctx.vulExtra();
   };
   uit.push(kaart(
     gevonden ? el('div', { class: 'boekrij' }, cover(boek), el('span', {}, el('b', {}, naam(boek)), boek.auteurs && el('small', {}, boek.auteurs), boek.uitgever && el('small', {}, boek.uitgever)))
       : s.bezig ? el('p', { class: 'laadt' }, 'Boekgegevens opzoeken…')
-        : [mut(s.uitslag?.status === 'offline' ? 'Opzoeken lukt nu niet. Je kunt het boek wel bewaren; de app zoekt de gegevens later op.' : 'Geen gegevens gevonden. Vul zelf een titel in.'), veld('Titel', titel)],
+        : [mut(s.uitslag?.status === 'offline' ? 'Opzoeken lukt nu niet. Je kunt het boek wel bewaren; de app zoekt de gegevens later op.' : 'Geen gegevens gevonden. Vul zelf de titel en auteur in.'), veld('Titel', titel), veld('Auteur (mag leeg)', auteurs)],
     s.code && el('small', { class: 'mut' }, `Barcode ${s.code}`), gevonden && s.waardeVeld, veld('Winkelprijs of wat je betaalde in € (mag leeg)', prijs),
     el('label', { class: 'vink' }, al, 'Ik heb dit al langer (niet in de grafiek)'),
     el('div', { class: 'twee' }, knop('Toevoegen', zet('collectie'), { class: 'hoofd' }), knop('Wishlist', zet('wishlist'), { class: 'link' }))),

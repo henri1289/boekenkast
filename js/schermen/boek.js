@@ -46,7 +46,7 @@ export function tekenBoek(root, ctx, id) {
   const v = { titel: inv(b.titel), auteurs: inv(b.auteurs), reeks: inv(b.reeks, { list: 'reeksnamen', placeholder: 'Bv. Percy Jackson' }), deel: inv(b.deel === null ? '' : String(b.deel).replace('.', ','), { inputmode: 'decimal' }), betaald: prijsVeld(b.betaald), waarde: prijsVeld(b.waarde, { placeholder: nieuw ? 'Automatisch' : '0,00' }), gekocht: el('input', { type: 'date', max: ctx.vandaag(), value: b.gekocht ?? '' }), notitie: el('textarea', { rows: 2, value: b.notitie }),
     paginas: inv(b.paginas, { inputmode: 'numeric' }), jaar: inv(b.jaar, { inputmode: 'numeric' }), synopsis: el('textarea', { rows: 5, value: b.synopsis }) };
   const heel = i => (i.value.trim() === '' ? null : /^\d{1,5}$/.test(i.value.trim()) ? Number(i.value) : undefined);
-  const meer = el('details', { open: nieuw || !b.titel });
+  const meer = el('details', { open: nieuw || !b.titel || !b.auteurs });
   const soort = el('select', {}, Object.entries(SOORTEN).map(([k, t]) => el('option', { value: k, selected: k === b.soort }, t)));
   const staat = el('select', {}, Object.entries(STATEN).map(([k, t]) => el('option', { value: k, selected: k === b.staat }, t)));
   const plaatsen = [...new Set(ctx.t.boeken.map(x => x.plaats).filter(Boolean))].sort(), plaats = inv(b.plaats, { list: 'plaatsen', placeholder: 'Bv. zolder' });
