@@ -17,17 +17,28 @@ import { tekenMeer } from './schermen/meer.js';
 
 const $ = id => document.getElementById(id);
 const SCHERMEN = { Collectie: (r, c) => tekenLijst(r, c, 'collectie'), Scannen: tekenScan, Wishlist: (r, c) => tekenLijst(r, c, 'wishlist'), Lezen: tekenLezen, Meer: tekenMeer };
-let scherm = 'Collectie', open = null, plek = 0, infoBezig = null, reeksBezig = null;
+let scherm = 'Collectie', open = null, vorige = [], infoBezig = null, reeksBezig = null;
 
 const ctx = {
   t: leeg(), scan: null, titel: null, beschadigd: null, teken,
   vandaag() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; },
   // sinds telt wijzigingen na de laatste back-up; een back-up zelf zet hem in fn weer op 0.
   wijzig(fn, stil) { ctx.t.sinds++; fn(ctx.t); bewaar(); if (!stil) teken(); },
-  vervang(t) { ctx.t = t; ctx.scan = null; bewaar(); pasToe(t.kleuren); teken(); },
-  ga(s) { scherm = s; open = null; if (s === 'Scannen') ctx.scan = ctx.titel = null; teken(); scrollTo(0, 0); },
-  open(id) { if (id !== null) plek = scrollY; open = id; teken(); scrollTo(0, id === null ? plek : 0); },
-  naarAuteur(a) { ctx.ga('Scannen'); startZoek(ctx, a, 'auteur'); },
+  vervang(t) { ctx.t = t; ctx.scan = null; vorige = []; bewaar(); pasToe(t.kleuren); teken(); },
+  /** Onthoudt het huidige scherm met zoekresultaten en scrollplaats, zodat Terug er precies naar terugkeert. */
+  onthoud() { vorige.push({ scherm, open, scan: ctx.scan, titel: ctx.titel, y: scrollY }); if (vorige.length > 40) vorige.shift(); },
+  /** Gaat een stap terug. Schermen van een boek dat intussen verwijderd is, worden overgeslagen. */
+  terug() {
+    const bestaat = id => ctx.t.boeken.some(b => b.id === id);
+    let v; do v = vorige.pop(); while (v && ((typeof v.open === 'number' && !bestaat(v.open)) || (v.scan?.id && !bestaat(v.scan.id))));
+    if (v) { scherm = v.scherm; open = v.open; ctx.scan = v.scan; ctx.titel = v.titel; } else open = null;
+    teken(); scrollTo(0, v?.y ?? 0);
+  },
+  vanResultaten: () => !!vorige.at(-1)?.titel && vorige.at(-1).open === null && !vorige.at(-1).scan,
+  naarScanscherm: () => { const v = vorige.at(-1); return !v || (v.scherm === 'Scannen' && v.open === null && !v.scan && !v.titel); },
+  ga(s) { vorige = []; scherm = s; open = null; if (s === 'Scannen') ctx.scan = ctx.titel = null; teken(); scrollTo(0, 0); },
+  open(id) { if (id === null) { ctx.terug(); return; } ctx.onthoud(); open = id; teken(); scrollTo(0, 0); },
+  naarAuteur(a) { ctx.onthoud(); scherm = 'Scannen'; open = null; ctx.scan = null; startZoek(ctx, a, 'auteur', false); },
   scanNu() { ctx.ga('Scannen'); $('start-scan').click(); },
   haal: url => fetch(url, { signal: AbortSignal.timeout(8000), credentials: 'omit' }),
   opScan: () => scherm === 'Scannen' && open === null,
