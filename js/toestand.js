@@ -8,7 +8,7 @@ export const SOORTEN = { boek: 'Boek', manga: 'Manga', comic: 'Comic' };
 export const REEKSVERSIE = 2;
 /** Zelfde idee voor prijzen: schattingen worden dan opnieuw opgezocht. Wat je zelf invulde, blijft. */
 export const PRIJSVERSIE = 2;
-export const leeg = () => ({ v: 1, volgend: 1, boeken: [], laatsteBackup: null, leesdoel: null, sinds: 0, stilTot: null, kleuren: null, reeksVersie: REEKSVERSIE, prijsVersie: PRIJSVERSIE });
+export const leeg = () => ({ v: 1, volgend: 1, boeken: [], laatsteBackup: null, leesdoel: null, sinds: 0, stilTot: null, kleuren: null, reeksVersie: REEKSVERSIE, prijsVersie: PRIJSVERSIE, vrienden: [] });
 
 export const STATEN = { '': 'Niet ingevuld', nieuw: 'Als nieuw', goed: 'Goed', gebruikt: 'Gebruikt', beschadigd: 'Beschadigd' };
 
@@ -38,7 +38,8 @@ export function lees(json) {
   if ((t.prijsVersie ?? 1) < PRIJSVERSIE) for (const b of boeken) if (['schatting', 'apple', 'google'].includes(b.bron)) b.bron = '';
   if ((t.reeksVersie ?? 1) < REEKSVERSIE) for (const b of boeken) if (!b.reeks || (b.reeksId && b.deel === null)) { b.reeksNa = false; if (b.reeksId) b.reeks = b.reeks.replace(/ boeken$/, ''); }
   return { v: 1, volgend: boeken.length + 1, boeken, laatsteBackup: isDag(t.laatsteBackup) ? t.laatsteBackup : null,
-    leesdoel: Number.isInteger(t.leesdoel) && t.leesdoel > 0 && t.leesdoel < 1e4 ? t.leesdoel : null, sinds: Number.isInteger(t.sinds) && t.sinds >= 0 ? t.sinds : 1, stilTot: isDag(t.stilTot) ? t.stilTot : null, kleuren: geldig(t.kleuren) ? { hoofd: t.kleuren.hoofd, tweede: t.kleuren.tweede } : null, reeksVersie: REEKSVERSIE, prijsVersie: PRIJSVERSIE };
+    leesdoel: Number.isInteger(t.leesdoel) && t.leesdoel > 0 && t.leesdoel < 1e4 ? t.leesdoel : null, sinds: Number.isInteger(t.sinds) && t.sinds >= 0 ? t.sinds : 1, stilTot: isDag(t.stilTot) ? t.stilTot : null, kleuren: geldig(t.kleuren) ? { hoofd: t.kleuren.hoofd, tweede: t.kleuren.tweede } : null, reeksVersie: REEKSVERSIE, prijsVersie: PRIJSVERSIE,
+    vrienden: (Array.isArray(t.vrienden) ? t.vrienden : []).filter(v => /^[A-HJ-NP-Z2-9]{10}$/.test(v?.code ?? '')).map(v => ({ code: v.code, naam: tekst(v.naam, 40) || 'Vriend' })) };
 }
 export const exporteer = t => JSON.stringify({ app: 'boekenkast', ...t });
 export const fotosInGebruik = t => new Set(t.boeken.map(b => b.foto).filter(Boolean));

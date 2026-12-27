@@ -12,12 +12,16 @@ import { tekenBoek } from './schermen/boek.js';
 import { zoekDelen } from './delen.js';
 import { taalVanReeks, tekenReeks } from './schermen/reeks.js';
 import { tekenLezen } from './schermen/lezen.js';
+import { inpakken } from './vriend.js';
+import { deelKast, haalKast, haalKopers, ik } from './online.js';
+import { tekenVriend, tekenVrienden } from './schermen/vrienden.js';
 import { pasToe } from './schermen/kleuren.js';
 import { tekenMeer } from './schermen/meer.js';
 
 const $ = id => document.getElementById(id);
 const SCHERMEN = { Collectie: (r, c) => tekenLijst(r, c, 'collectie'), Scannen: tekenScan, Wishlist: (r, c) => tekenLijst(r, c, 'wishlist'), Lezen: tekenLezen, Meer: tekenMeer };
-let scherm = 'Collectie', open = null, vorige = [], infoBezig = null, reeksBezig = null, prijsBezig = null;
+let scherm = 'Collectie', open = null, vorige = [], infoBezig = null, reeksBezig = null, prijsBezig = null, deelKlok = 0;
+const opgehaald = new Map();
 
 const ctx = {
   t: leeg(), scan: null, titel: null, beschadigd: null, teken,
@@ -39,6 +43,11 @@ const ctx = {
   ga(s) { vorige = []; scherm = s; open = null; if (s === 'Scannen') ctx.scan = ctx.titel = null; teken(); scrollTo(0, 0); },
   open(id) { if (id === null) { ctx.terug(); return; } ctx.onthoud(); open = id; teken(); scrollTo(0, 0); },
   naarAuteur(a) { ctx.onthoud(); scherm = 'Scannen'; open = null; ctx.scan = null; startZoek(ctx, a, 'auteur', false); },
+  isOpen: id => open === id,
+  /** Hoogstens een keer per minuut dezelfde kast ophalen. */
+  netOpgehaald(code) { const nu = Date.now(), net = nu - (opgehaald.get(code) ?? 0) < 60000; if (!net) opgehaald.set(code, nu); return net; },
+  deelStraks() { if (!ik.code) return; clearTimeout(deelKlok); deelKlok = setTimeout(() => deelKast(inpakken(ctx.t)).catch(() => {}), 4000); },
+  async haalVrienden() { for (const v of ctx.t.vrienden) try { if (ctx.netOpgehaald(v.code)) continue; await haalKast(v.code); await haalKopers(v.code); } catch { opgehaald.delete(v.code); } },
   scanNu() { ctx.ga('Scannen'); $('start-scan').click(); },
   haal: url => fetch(url, { signal: AbortSignal.timeout(8000), credentials: 'omit' }),
   opScan: () => scherm === 'Scannen' && open === null,
@@ -134,6 +143,7 @@ function vulIn(code, r) {
 }
 
 function bewaar() {
+  ctx.deelStraks();
   try { localStorage.setItem(SLEUTEL, exporteer(ctx.t)); } catch { setTimeout(() => meld('Bewaren lukt niet: de opslag is vol of geblokkeerd. Maak nu een back-up bij Meer.')); }
 }
 function laad() {
@@ -146,7 +156,7 @@ function laad() {
 function teken() {
   stopScan();
   const root = $('app'); root.replaceChildren();
-  if (typeof open === 'string' && open.startsWith('reeks:')) tekenReeks(root, ctx, open.slice(6)); else if (open !== null) tekenBoek(root, ctx, open); else SCHERMEN[scherm](root, ctx);
+  if (open === 'vrienden') tekenVrienden(root, ctx); else if (typeof open === 'string' && open.startsWith('vriend:')) tekenVriend(root, ctx, open.slice(7)); else if (typeof open === 'string' && open.startsWith('reeks:')) tekenReeks(root, ctx, open.slice(6)); else if (open !== null) tekenBoek(root, ctx, open); else SCHERMEN[scherm](root, ctx);
   $('nav').replaceChildren(...Object.keys(SCHERMEN).map(s => knop(s, () => ctx.ga(s), { 'aria-current': s === scherm && open === null ? 'page' : null })));
 }
 
@@ -156,8 +166,10 @@ teken();
 // Alleen opruimen als de boekenlijst goed gelezen is, anders zouden foto's onterecht verdwijnen.
 laadFotos(ctx.beschadigd || !ctx.t.boeken.length ? null : fotosInGebruik(ctx.t)).then(n => { if (n) ververs(); }).catch(() => {});
 ctx.vulAan();
+ctx.deelStraks();
+ctx.haalVrienden();
 ctx.vulReeksen().then(n => { if (n) meld(`Reeksen nagekeken: ${n} ${n === 1 ? 'boek' : 'boeken'} aangepast.`); });
-addEventListener('online', () => ctx.vulAan());
+addEventListener('online', () => { ctx.vulAan(); ctx.deelStraks(); ctx.haalVrienden(); });
 addEventListener('storage', e => { if (e.key === SLEUTEL && open === null) { laad(); pasToe(ctx.t.kleuren); teken(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && scherm === 'Scannen' && !ctx.scan && open === null) teken(); });
 navigator.storage?.persist?.().catch(() => {});

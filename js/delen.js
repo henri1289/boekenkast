@@ -61,7 +61,7 @@ export async function zoekDelen({ naam, reeksId, titels, auteurs, bezit, taal, s
   const uit = new Map();
   for (const p of inv) if (!uit.has(p.deel)) {
     const b = best.get(p.deel), genummerd = !p.titel || kern(p.titel).startsWith(kern(naam));
-    uit.set(p.deel, { deel: p.deel, titel: genummerd ? b?.titel || p.titel || `${naam} ${p.deel}` : p.titel, auteurs: b?.auteurs || auteurs, cover: b?.cover ?? '', werk: p.werk || b?.werk || '', en: p.en });
+    uit.set(p.deel, { deel: p.deel, titel: genummerd ? b?.titel || p.titel || `${naam} ${p.deel}` : p.titel, auteurs: b && auteurPunt(b) > 0 ? b.auteurs : auteurs || b?.auteurs || '', cover: b?.cover ?? '', werk: p.werk || b?.werk || '', en: p.en });
   }
   for (const [n, b] of best) if (!uit.has(n)) uit.set(n, { deel: n, titel: b.titel, auteurs: b.auteurs || auteurs, cover: b.cover, werk: b.werk });
   const delen = [...uit.values()].filter(d => !bezit.has(d.deel)).sort((a, b) => a.deel - b.deel).slice(0, 60);
