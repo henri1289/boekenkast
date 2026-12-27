@@ -1,6 +1,7 @@
 import { el, knop, meld } from './ui.js';
 import { SLEUTEL, exporteer, fotosInGebruik, leeg, lees, verwerkReeksen, wensDelen, wijzigBoek, zelfdeReeks } from './toestand.js';
 import { zoekBoek } from './opzoek.js';
+import { isNederlands } from './kb.js';
 import { laadFotos } from './foto.js';
 import { zoekReeksen } from './inventaire.js';
 import { zoekPrijs } from './prijs.js';
@@ -126,6 +127,12 @@ const ctx = {
       if (r.status === 'gevonden') n++;
       if (r.status === 'offline' && !navigator.onLine) break;
     }
+    // Nederlandstalige boeken die vroeger niet gevonden werden: alleen lege velden aanvullen.
+    for (const b of ctx.t.boeken.filter(x => !x.zoeken && !x.auteurs && isNederlands(x.code)).slice(0, 10)) {
+      const { boek } = await zoekBoek(b.code, ctx.haal); if (!boek?.auteurs) continue;
+      for (const nu of ctx.t.boeken.filter(x => x.code === b.code && !x.auteurs)) wijzigBoek(ctx.t, nu.id, { auteurs: boek.auteurs, titel: nu.titel || boek.titel, uitgever: nu.uitgever || boek.uitgever, cover: nu.cover || boek.cover, paginas: nu.paginas ?? boek.paginas, jaar: nu.jaar ?? boek.jaar, synopsis: nu.synopsis || boek.synopsis, reeksNa: nu.reeksNa && !!nu.reeks });
+      bewaar(); ververs(); n++;
+    }
     await ctx.vulExtra();
     return n;
   },
@@ -138,7 +145,7 @@ function ververs() { if (open === null && scherm !== 'Scannen' && !document.acti
 function vulIn(code, r) {
   if (r.status === 'offline') return;
   const wacht = ctx.t.boeken.filter(b => b.zoeken && b.code === code);
-  for (const b of wacht) wijzigBoek(ctx.t, b.id, { ...(r.boek ?? {}), ...(b.titel ? { titel: b.titel } : {}), zoeken: false });
+  for (const b of wacht) wijzigBoek(ctx.t, b.id, { ...(r.boek ?? {}), ...(b.titel ? { titel: b.titel } : {}), ...(b.auteurs ? { auteurs: b.auteurs } : {}), zoeken: false });
   if (wacht.length) bewaar();
 }
 

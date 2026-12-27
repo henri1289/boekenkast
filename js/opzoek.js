@@ -1,3 +1,6 @@
+import { appleUrl, leesApple } from './apple.js';
+import { isNederlands, kbIsbnUrl, kbTitelUrl, leesKb, stammen } from './kb.js';
+import { kortTekst } from './kort.js';
 import { norm, raadSoort, splitsTitel } from './titel.js';
 
 const schoon = s => (s ?? '').replace(/&#(\d+);/g, (_, n) => (n >= 128 && n < 160 ? '' : String.fromCodePoint(n))).replace(/&(lt|gt|quot|apos|amp);/g, (_, n) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[n]).replace(/[\u0080-\u009f]/g, '').replace(/\s+/g, ' ').trim();
@@ -60,9 +63,23 @@ function uitGoogle(json) {
   return v?.title ? maak(v.title, v.subtitle, (v.authors ?? []).join(', '), v.publisher, v.imageLinks?.thumbnail?.replace(/^http:/, 'https:'), (v.categories ?? []).join(' ')) : null;
 }
 
+const uitKb = b => ({ ...maak(b.titel, '', b.auteurs, b.uitgever, '', ''), paginas: b.paginas, jaar: b.jaar });
+/** De bibliotheek heeft geen covers of samenvattingen; Apple Books vaak wel. Alleen bij dezelfde titel en auteur. */
+async function metApple(boek, haal) {
+  const kop = boek.titel.split(/\s*[:;(]/)[0], wie = norm(boek.auteurs.split(',')[0]).split(' ').pop(), vol = norm(boek.titel);
+  if (!wie) return boek;
+  const zoek = async q => { try { const r = await haal(appleUrl(q)); return r.ok ? leesApple(await r.json(), `${boek.titel} ${boek.auteurs}`, kortTekst).filter(x => norm(x.auteurs).split(' ').includes(wie) && (norm(x.titel) === vol || norm(x.titel) === norm(kop) || vol.startsWith(`${norm(x.titel)} `))) : []; } catch { return []; } };
+  // Met de ondertitel erbij komt de Nederlandse uitgave boven; die herken je aan het ISBN in het adres van de cover.
+  const lijst = await zoek(boek.titel), nl = x => /\/9789[04]\d{8}\D/.test(x.cover);
+  if (!lijst.some(nl)) lijst.push(...await zoek(`${kop} ${wie}`));
+  const a = lijst.find(nl) ?? lijst[0];
+  return a ? { ...boek, cover: boek.cover || a.cover, synopsis: a.synopsis } : boek;
+}
+
 const BRONNEN = [
   { url: c => `https://openlibrary.org/api/books?bibkeys=ISBN:${c}&format=json&jscmd=data`, lees: async r => uitOpenLibrary(await r.json()) },
   { voor: c => c.startsWith('9784'), url: c => `https://api.openbd.jp/v1/get?isbn=${c}`, lees: async r => uitOpenBD(await r.json()) },
+  { voor: isNederlands, url: kbIsbnUrl, lees: async (r, haal) => { const b = leesKb(await r.json())[0]; return b ? metApple(uitKb(b), haal) : null; } },
   { url: bnfUrl, lees: async r => uitBnF(await r.text()) },
   // Laatste poging: de gratis toegang van Google zit vaak aan zijn daglimiet, dus een fout telt hier als "niet gevonden".
   { extra: true, url: c => `https://www.googleapis.com/books/v1/volumes?q=isbn:${c}`, lees: async r => uitGoogle(await r.json()) },
@@ -76,7 +93,7 @@ export async function zoekBoek(code, haal) {
     try {
       const r = await haal(b.url(code));
       if (!r.ok) throw new Error(String(r.status));
-      const boek = await b.lees(r);
+      const boek = await b.lees(r, haal);
       if (boek) return { status: 'gevonden', boek };
     } catch { if (!b.extra) mislukt = true; }
   }
@@ -91,7 +108,24 @@ function uitZoek(d) {
 }
 
 /** Zoekt boeken op titel (en auteur). Dubbels vallen weg; het resultaat met cover blijft. */
-export const zoekTitel = (q, haal) => zoekLijst('q', q, 20, 12, haal);
+export async function zoekTitel(q, haal) {
+  const r = await zoekLijst('q', q, 20, 12, haal);
+  if (r.lijst.length > 2) return r;
+  // Open Library kent van vertalingen vaak de ondertitel niet, en vindt dan niets.
+  try { const a = await haal(appleUrl(q)); if (!a.ok) return r; const lijst = uniekeLijst([...r.lijst, ...leesApple(await a.json(), q, kortTekst)]); return { status: lijst.length ? 'gevonden' : r.status, lijst }; } catch { return r; }
+}
+const uniekeLijst = l => { const m = new Map(); for (const b of l) { const k = `${norm(b.titel)}|${norm(b.auteurs.split(',')[0])}`; if (!m.has(k) || (!m.get(k).cover && b.cover)) m.set(k, b); } return [...m.values()]; };
+/** Zoekt in de Nederlandse bibliotheek, ook met een tikfout. Traag: haal moet een minuut geduld hebben. */
+export async function zoekBibliotheek(q, haal, snel = haal) {
+  if (!stammen(q).length) return { status: 'onbekend', lijst: [] };
+  try {
+    const r = await haal(kbTitelUrl(q)); if (!r.ok) throw new Error(String(r.status));
+    const w = norm(q).split(' '), punten = b => { const t = new Set(norm(b.titel).split(' ')); return w.filter(x => t.has(x)).length - t.size / 100; };
+    const lijst = uniekeLijst(leesKb(await r.json()).map(uitKb)).sort((a, b) => punten(b) - punten(a)).slice(0, 12);
+    const top = await Promise.all(lijst.slice(0, 4).map(b => metApple(b, snel)));
+    return { status: lijst.length ? 'gevonden' : 'onbekend', lijst: [...top, ...lijst.slice(4)] };
+  } catch { return { status: 'offline', lijst: [] }; }
+}
 /** Zoekt alle boeken van een auteur; een deel van de naam volstaat. */
 export const zoekAuteur = (q, haal) => zoekLijst('author', q, 80, 60, haal);
 
@@ -99,13 +133,7 @@ async function zoekLijst(veld, q, vraag, max, haal) {
   try {
     const r = await haal(`https://openlibrary.org/search.json?${veld}=${encodeURIComponent(q)}&limit=${vraag}&fields=key,number_of_pages_median,first_publish_year,title,subtitle,author_name,cover_i,publisher,subject`);
     if (!r.ok) throw new Error(String(r.status));
-    const uniek = new Map();
-    for (const d of (await r.json()).docs ?? []) {
-      if (!d.title) continue;
-      const b = uitZoek(d), k = `${norm(b.titel)}|${norm(b.auteurs.split(',')[0])}`;
-      if (!uniek.has(k) || (!uniek.get(k).cover && b.cover)) uniek.set(k, b);
-    }
-    const lijst = [...uniek.values()].slice(0, max);
+    const lijst = uniekeLijst(((await r.json()).docs ?? []).filter(d => d.title).map(uitZoek)).slice(0, max);
     return { status: lijst.length ? 'gevonden' : 'onbekend', lijst };
   } catch { return { status: 'offline', lijst: [] }; }
 }
