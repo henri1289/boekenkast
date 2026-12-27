@@ -14,7 +14,7 @@ import { taalVanReeks, tekenReeks } from './schermen/reeks.js';
 import { tekenLezen } from './schermen/lezen.js';
 import { inpakken } from './vriend.js';
 import { deelKast, haalKast, haalKopers, ik } from './online.js';
-import { tekenVriend, tekenVrienden } from './schermen/vrienden.js';
+import { tekenVriend, tekenVriendboek, tekenVrienden } from './schermen/vrienden.js';
 import { pasToe } from './schermen/kleuren.js';
 import { tekenMeer } from './schermen/meer.js';
 
@@ -156,7 +156,7 @@ function laad() {
 function teken() {
   stopScan();
   const root = $('app'); root.replaceChildren();
-  if (open === 'vrienden') tekenVrienden(root, ctx); else if (typeof open === 'string' && open.startsWith('vriend:')) tekenVriend(root, ctx, open.slice(7)); else if (typeof open === 'string' && open.startsWith('reeks:')) tekenReeks(root, ctx, open.slice(6)); else if (open !== null) tekenBoek(root, ctx, open); else SCHERMEN[scherm](root, ctx);
+  if (open === 'vrienden') tekenVrienden(root, ctx); else if (typeof open === 'string' && open.startsWith('vriend:')) tekenVriend(root, ctx, open.slice(7)); else if (typeof open === 'string' && open.startsWith('vriendboek:')) tekenVriendboek(root, ctx, Number(open.slice(11))); else if (typeof open === 'string' && open.startsWith('reeks:')) tekenReeks(root, ctx, open.slice(6)); else if (open !== null) tekenBoek(root, ctx, open); else SCHERMEN[scherm](root, ctx);
   $('nav').replaceChildren(...Object.keys(SCHERMEN).map(s => knop(s, () => ctx.ga(s), { 'aria-current': s === scherm && open === null ? 'page' : null })));
 }
 

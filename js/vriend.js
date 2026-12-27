@@ -1,6 +1,6 @@
 import { isIsbn } from './isbn.js';
 import { norm } from './titel.js';
-import { andereUitgave, bundel, maakBoek } from './toestand.js';
+import { bundel, maakBoek, voegToe } from './toestand.js';
 
 const TEKENS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** Willekeurige code van 10 tekens, zonder tekens die op elkaar lijken (I/1, O/0). */
@@ -24,10 +24,23 @@ export function uitpakken(json) {
   return r.filter(Array.isArray).slice(0, 20000).map((x, i) => ({ ...maakBoek({ id: i + 1, titel: x[0], auteurs: x[1], reeks: x[2], deel: x[3], cover: x[4], lijst: x[5] === 1 ? 'wishlist' : 'collectie', code: x[6], soort: x[7], reeksId: x[8] }), n: Number.isInteger(x[9]) && x[9] > 0 ? x[9] : 1 }));
 }
 
-/** 'heb', 'wens' of 'nee': heeft deze vriend het boek al? Kijkt naar barcode, titel en reeks met deelnummer. */
-export function vriendStatus(boeken, boek) {
-  const z = isIsbn(boek.code) ? boeken.filter(b => b.code === boek.code) : [], alle = [...z, ...andereUitgave({ boeken }, { ...boek, id: null, code: null })];
-  return alle.some(b => b.lijst === 'collectie') ? 'heb' : alle.length ? 'wens' : 'nee';
+/** Maakt een snelle vergelijker voor een kast. Die geeft per boek { status, b }: 'heb', 'wens' of 'nee', en het boek dat overeenkomt. Kijkt naar barcode, titel en reeks met deelnummer. */
+export function vergelijk(boeken) {
+  const code = new Map(), deel = new Map(), titel = new Map(), bij = (m, k, b) => { const l = m.get(k); if (l) l.push(b); else m.set(k, [b]); };
+  const nr = b => b.deel ?? null;
+  for (const b of boeken) { const r = norm(b.reeks), t = norm(b.titel); if (isIsbn(b.code)) bij(code, b.code, b); if (r && nr(b) !== null) bij(deel, `${r}|${b.deel}`, b); if (t) bij(titel, t, b); }
+  return boek => {
+    const r = norm(boek.reeks), t = norm(boek.titel), d = nr(boek);
+    const alle = [...(isIsbn(boek.code) ? code.get(boek.code) ?? [] : []), ...(r && d !== null ? deel.get(`${r}|${d}`) ?? [] : []), ...(t ? titel.get(t) ?? [] : []).filter(b => nr(b) === null || d === null || b.deel === d)];
+    const heb = alle.find(b => b.lijst === 'collectie');
+    return { status: heb ? 'heb' : alle.length ? 'wens' : 'nee', b: heb ?? alle[0] ?? null };
+  };
+}
+export const vriendStatus = (boeken, boek) => vergelijk(boeken)(boek).status;
+/** Zet een boek van een vriend op je eigen wishlist. Heb je die reeks al onder een andere naam, dan krijgt het jouw naam. */
+export function neemOver(t, boek, info, op) {
+  const { klaar, ...i } = info ?? {}, reeks = (boek.reeksId && t.boeken.find(b => b.reeksId === boek.reeksId && b.reeks)?.reeks) || boek.reeks;
+  return voegToe(t, { titel: boek.titel, auteurs: boek.auteurs, reeks, deel: boek.deel, cover: boek.cover, code: boek.code, soort: boek.soort, reeksId: boek.reeksId, werk: boek.werk, ...i, info: klaar === true }, 'wishlist', op);
 }
 
 function hash(s) {

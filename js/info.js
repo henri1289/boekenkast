@@ -1,4 +1,5 @@
-import { bnfUrl } from './opzoek.js';
+import { bnfUrl, zoekTitel } from './opzoek.js';
+import { norm } from './titel.js';
 import { taalVan, zelfdeTitel } from './prijs.js';
 
 const MAX = 700;
@@ -34,4 +35,17 @@ export async function zoekInfo({ code, titel, werk }, haal) {
   if (isbn && taalVan(code) === 'fr' && (!uit.synopsis || !uit.paginas)) { const b = await pak(bnfUrl(code), async r => infoUitBnF(await r.text())); if (b) { uit.paginas ??= b.paginas; uit.synopsis ||= b.synopsis; } }
   if (isbn && !uit.synopsis) { const a = await pak(`https://itunes.apple.com/lookup?country=be&isbn=${code}`, json, true); uit.synopsis = kortTekst(a?.results?.find(x => zelfdeTitel(x.trackName, titel))?.description); }
   return uit;
+}
+
+/** Zoals zoekInfo, maar zoekt het boek op titel en auteur als de barcode ontbreekt of niets oplevert. */
+export async function zoekInfoOpTitel(b, haal) {
+  const uit = await zoekInfo(b, haal);
+  if (uit.synopsis || !b.titel) return uit;
+  const r = await zoekTitel(`${b.titel} ${(b.auteurs ?? '').split(',')[0]}`.trim(), haal), naam = s => norm((s ?? '').split(',')[0]).split(' ').pop();
+  // Liefst exact dezelfde titel. Een titel die er maar op lijkt, telt alleen bij dezelfde auteur en nooit voor een deel van een reeks.
+  const w = r.lijst.find(x => norm(x.titel) === norm(b.titel)) ?? r.lijst.find(x => (b.deel ?? null) === null && naam(b.auteurs) && naam(x.auteurs) === naam(b.auteurs) && zelfdeTitel(x.titel, b.titel));
+  if (r.status === 'offline') uit.klaar = false;
+  if (!w) return uit;
+  const extra = w.werk ? await zoekInfo({ werk: w.werk, titel: b.titel }, haal) : { synopsis: '', klaar: true };
+  return { synopsis: extra.synopsis, paginas: uit.paginas ?? w.paginas, jaar: uit.jaar ?? w.jaar, werk: w.werk, klaar: uit.klaar && extra.klaar };
 }
