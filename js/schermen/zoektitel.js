@@ -5,7 +5,8 @@ import { andereUitgave, filter, naam, vanAuteur } from '../toestand.js';
 
 let soort = 'titel';
 /** Start een zoekopdracht op 'titel' of 'auteur' en toont de resultaten zodra ze er zijn. */
-export function startZoek(ctx, q, op) {
+export function startZoek(ctx, q, op, bewaarVorige = !ctx.titel) {
+  if (bewaarVorige) ctx.onthoud();
   soort = op;
   const z = ctx.titel = { q, soort: op, bezig: true, status: '', lijst: [], toon: 12 };
   ctx.teken(); scrollTo(0, 0);
@@ -36,7 +37,7 @@ export function tekenTitels(root, ctx, opCode, kies) {
   const online = b => { const a = andereUitgave(ctx.t, { ...b, code: null }), heb = a.some(x => x.lijst === 'collectie'); return rij(b, a.length ? (heb ? 'Waarschijnlijk heb je dit al' : 'Waarschijnlijk op je wishlist') : '', heb ? 'heb' : 'wens', () => kies(b)); };
   const rest = z.lijst.length - z.toon;
   const zelf = knop('Staat er niet bij: zelf invullen', () => ctx.open('nieuw'), { class: 'stil' });
-  root.append(...[knop('‹ Terug naar scannen', () => ctx.ga('Scannen'), { class: 'terug' }), titelVeld(ctx, opCode),
+  root.append(...[knop(ctx.naarScanscherm() ? '‹ Terug naar scannen' : '‹ Terug', () => ctx.terug(), { class: 'terug' }), titelVeld(ctx, opCode),
     eigen.length > 0 && kaart(el('h3', {}, opAuteur ? `In je boekenkast (${alles.length})` : 'In je boekenkast'), eigen.map(b => rij(b, b.lijst === 'collectie' ? 'Heb je al' : 'Op je wishlist', b.lijst === 'collectie' ? 'heb' : 'wens', () => ctx.open(b.id)))),
     kaart(el('h3', {}, 'Gevonden boeken'),
       z.bezig ? el('p', { class: 'laadt', role: 'status' }, 'Zoeken…')

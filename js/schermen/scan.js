@@ -12,6 +12,7 @@ function verwerk(ctx, code) {
   stopScan();
   navigator.vibrate?.(60);
   const { status } = zoekCode(ctx.t, code);
+  if (ctx.titel) ctx.onthoud();
   ctx.titel = null;
   ctx.scan = { code, bezig: false, uitslag: null, titel: '', prijs: '', waarde: null, waardeVeld: null };
   if (status === 'nieuw' && isIsbn(code)) {
@@ -33,6 +34,7 @@ async function zoekWaarde(ctx, s) {
 
 /** Een boek gekozen uit de zoekresultaten: zelfde scherm als na een scan, maar zonder barcode. */
 function kiesTitel(ctx, boek) {
+  ctx.onthoud();
   ctx.scan = { code: null, bezig: false, uitslag: { status: 'gevonden', boek }, titel: '', prijs: '', waarde: null, waardeVeld: null };
   ctx.teken(); scrollTo(0, 0);
   zoekWaarde(ctx, ctx.scan);
@@ -72,11 +74,12 @@ function resultaat(ctx) {
   if (status === 'heb' && keer > 1) { kop[1] = `Heb je al ${keer} keer`; kop[2] = 'Al deze exemplaren staan in je collectie.'; }
   if (s.net) { kop[1] = s.net === 'wishlist' ? 'Op je wishlist gezet' : 'Toegevoegd aan je collectie'; kop[2] = 'Bewaard op dit toestel.'; }
   const rij = b => knop([cover(b), el('span', {}, el('b', {}, naam(b)), b.auteurs && el('small', {}, b.auteurs), b.betaald !== null && el('small', {}, `${b.lijst === 'wishlist' ? 'Winkelprijs' : 'Betaald'}: ${euro(b.betaald)}`), b.waarde !== null && el('small', {}, `Waarde: ${waardeTekst(b)}`), el('small', {}, b.lijst === 'wishlist' ? 'Wishlist' : 'Collectie'))], () => ctx.open(b.id), { class: 'boekrij' });
-  const uit = [el('section', { class: `uitslag ${kop[0]}`, role: 'status' }, el('h1', {}, kop[1]), el('p', {}, kop[2]))];
+  const terug = ctx.vanResultaten() ? knop('‹ Terug naar de resultaten', () => ctx.terug(), { class: 'terug' }) : null;
+  const uit = [...(terug ? [terug] : []), el('section', { class: `uitslag ${kop[0]}`, role: 'status' }, el('h1', {}, kop[1]), el('p', {}, kop[2]))];
   const volgende = s.code ? knop('Volgende scannen', () => ctx.scanNu(), { class: 'hoofd' })
     : knop('Nog een titel zoeken', () => { ctx.ga('Scannen'); document.getElementById('titelzoek').focus(); }, { class: 'hoofd' });
 
-  if (s.net) { const b = t.boeken.find(x => x.id === s.id); if (b) uit.push(kaart(rij(b), mut('Tik op het boek om een coverfoto, pagina\'s of iets anders aan te vullen.'))); uit.push(volgende); return uit; }
+  if (s.net) { const b = t.boeken.find(x => x.id === s.id); if (b) uit.push(kaart(rij(b), mut('Tik op het boek om een coverfoto, pagina\'s of iets anders aan te vullen.'))); uit.push(...(ctx.vanResultaten() ? [knop('Terug naar de resultaten', () => ctx.terug(), { class: 'hoofd' })] : []), volgende); if (ctx.vanResultaten()) volgende.className = 'link'; return uit; }
   if (boeken.length) uit.push(kaart(boeken.map(rij)));
   if (status === 'heb') {
     uit.push(volgende, knop('Nog een exemplaar toevoegen', () => { let n; ctx.wijzig(x => { n = voegExemplaar(x, bestaand.id, ctx.vandaag()); }, true); ctx.open(n.id); meld('Exemplaar toegevoegd. Vul in wat je betaalde.'); }, { class: 'link' }));
@@ -111,7 +114,7 @@ function resultaat(ctx) {
     s.code && el('small', { class: 'mut' }, `Barcode ${s.code}`), gevonden && s.waardeVeld, veld('Winkelprijs of wat je betaalde in € (mag leeg)', prijs),
     el('label', { class: 'vink' }, al, 'Ik heb dit al langer (niet in de grafiek)'),
     el('div', { class: 'twee' }, knop('Toevoegen', zet('collectie'), { class: 'hoofd' }), knop('Wishlist', zet('wishlist'), { class: 'link' }))),
-  s.code ? knop('Niet bewaren, volgende scannen', () => volgende.click(), { class: 'stil' }) : knop('Terug naar de zoekresultaten', () => { ctx.scan = null; ctx.teken(); }, { class: 'stil' }));
+  s.code ? knop('Niet bewaren, volgende scannen', () => volgende.click(), { class: 'stil' }) : knop('Terug naar de resultaten', () => ctx.terug(), { class: 'stil' }));
   return uit;
 }
 
