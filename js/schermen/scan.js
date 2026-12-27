@@ -3,6 +3,7 @@ import { leesCode, isIsbn } from '../isbn.js';
 import { BRONNAAM, zoekPrijs } from '../prijs.js';
 import { andereUitgave, koop, naam, voegExemplaar, voegToe, wijzigBoek, zoekCode } from '../toestand.js';
 import { tekenTitels, titelVeld } from './zoektitel.js';
+import { vriendenKaart } from './vrienden.js';
 import { leesFoto, startCamera } from '../camera.js';
 
 let stop = null, beurt = 0, langer = false;
@@ -76,6 +77,7 @@ function resultaat(ctx) {
   const rij = b => knop([cover(b), el('span', {}, el('b', {}, naam(b)), b.auteurs && el('small', {}, b.auteurs), b.betaald !== null && el('small', {}, `${b.lijst === 'wishlist' ? 'Winkelprijs' : 'Betaald'}: ${euro(b.betaald)}`), b.waarde !== null && el('small', {}, `Waarde: ${waardeTekst(b)}`), el('small', {}, b.lijst === 'wishlist' ? 'Wishlist' : 'Collectie'))], () => ctx.open(b.id), { class: 'boekrij' });
   const terug = ctx.vanResultaten() ? knop('‹ Terug naar de resultaten', () => ctx.terug(), { class: 'terug' }) : null;
   const uit = [...(terug ? [terug] : []), el('section', { class: `uitslag ${kop[0]}`, role: 'status' }, el('h1', {}, kop[1]), el('p', {}, kop[2]))];
+  const vrienden = s.bezig ? null : vriendenKaart(ctx, { ...boek, code: s.code }); if (vrienden && !s.net) uit.push(vrienden);
   const volgende = s.code ? knop('Volgende scannen', () => ctx.scanNu(), { class: 'hoofd' })
     : knop('Nog een titel zoeken', () => { ctx.ga('Scannen'); document.getElementById('titelzoek').focus(); }, { class: 'hoofd' });
 
