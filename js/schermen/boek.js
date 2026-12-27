@@ -60,7 +60,7 @@ export function tekenBoek(root, ctx, id) {
     if (lijst === 'collectie') wat.gekocht = wens ? ctx.vandaag() : v.gekocht.value || null; else wat.gekocht = null;
     if (waarde !== b.waarde) wat.bron = waarde === null ? '' : 'zelf';
     // Een schatting hangt af van titel en soort: opnieuw bepalen als die wijzigen.
-    else if (b.bron === 'schatting' && (soort.value !== b.soort || v.titel.value !== b.titel)) { wat.waarde = null; wat.bron = ''; }
+    else if (['schatting', 'uitgave', ''].includes(b.bron) && (soort.value !== b.soort || v.titel.value !== b.titel)) { wat.waarde = null; wat.bron = ''; }
     // Zelf ingevuld: later niet meer overschrijven met opgezochte gegevens.
     if (v.titel.value.trim() && v.titel.value !== b.titel) wat.zoeken = false;
     // Alleen echte wijzigingen bewaren: intussen kunnen gegevens opgezocht zijn.
@@ -103,7 +103,7 @@ export function tekenBoek(root, ctx, id) {
     fotoVak, wens && !nieuw && knop('Gekocht', bewaar('collectie'), { class: 'hoofd' }),
     lees, !nieuw && vak, !nieuw && reeksKaart(), !wens && !nieuw && leenKaart(ctx, id), !wens && !nieuw && exemplaarKaart(ctx, b),
     kaart(!nieuw && el('h3', {}, wens ? 'Prijs en notitie' : 'Prijs, plaats en notitie'), nieuw && basis, el('div', { class: 'twee' }, veld(wens ? 'Prijs in de winkel (€)' : 'Zelf betaald (€)', v.betaald), veld('Waarde (€)', v.waarde)),
-      mut(BRONNAAM[b.bron] ? `Waarde: ${BRONNAAM[b.bron]}. Je kunt ze aanpassen.` : 'Laat waarde leeg, dan zoekt of schat de app ze.'),
+      mut(b.waarde !== null && BRONNAAM[b.bron] ? `Waarde: ${BRONNAAM[b.bron]}. Je kunt ze aanpassen.` : 'Laat waarde leeg, dan zoekt of schat de app ze.'),
       !wens && [veld('Gekocht op', v.gekocht), mut('Weet je het niet meer? Maak de datum leeg, dan telt het boek niet mee in de grafiek.')], !wens && el('div', { class: 'twee' }, veld('Plaats', plaats), veld('Staat', staat)), el('datalist', { id: 'plaatsen' }, plaatsen.map(p => el('option', { value: p }))), veld('Notitie', v.notitie), !nieuw && meer,
       nieuw ? el('div', { class: 'twee' }, knop('Toevoegen', bewaar('collectie'), { class: 'hoofd' }), knop('Wishlist', bewaar('wishlist'), { class: 'link' })) : knop('Bewaren', bewaar(b.lijst), { class: wens ? 'link' : 'hoofd' })),
     !nieuw && !wens && knop('Naar wishlist verplaatsen', bewaar('wishlist'), { class: 'stil' }),
