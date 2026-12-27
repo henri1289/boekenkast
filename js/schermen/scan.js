@@ -48,10 +48,12 @@ async function open(ctx, vak, uitleg) {
   const mijn = beurt, video = el('video', { playsinline: true, muted: true, 'aria-label': 'Camerabeeld' });
   video.muted = true;
   vak.replaceChildren(video, el('div', { class: 'richt', 'aria-hidden': 'true' }), knop('Stop', () => ctx.teken(), { class: 'stop' }));
-  uitleg.textContent = 'Hou de barcode op 15 à 20 cm, plat in het kader.';
+  uitleg.textContent = /Android/.test(navigator.userAgent) ? 'Hou de telefoon op 25 cm van de barcode. Wazig? Ga wat verder weg.' : 'Hou de barcode op 15 à 20 cm, plat in het kader.';
   try {
     const s = await startCamera(video, c => verwerk(ctx, c));
-    if (mijn !== beurt) s(); else stop = s;
+    if (mijn !== beurt) { s(); return; }
+    stop = s;
+    if (s.andereLens) vak.append(knop('Andere lens', () => { s.andereLens(); open(ctx, vak, uitleg); }, { class: 'stop lens' }));
   } catch (e) {
     if (mijn !== beurt) return;
     ctx.teken();
