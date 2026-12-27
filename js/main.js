@@ -17,7 +17,7 @@ import { tekenMeer } from './schermen/meer.js';
 
 const $ = id => document.getElementById(id);
 const SCHERMEN = { Collectie: (r, c) => tekenLijst(r, c, 'collectie'), Scannen: tekenScan, Wishlist: (r, c) => tekenLijst(r, c, 'wishlist'), Lezen: tekenLezen, Meer: tekenMeer };
-let scherm = 'Collectie', open = null, vorige = [], infoBezig = null, reeksBezig = null;
+let scherm = 'Collectie', open = null, vorige = [], infoBezig = null, reeksBezig = null, prijsBezig = null;
 
 const ctx = {
   t: leeg(), scan: null, titel: null, beschadigd: null, teken,
@@ -47,18 +47,21 @@ const ctx = {
     vulIn(code, r); return r;
   },
   /** Zoekt een waarde voor boeken die er nog geen hebben. Met opnieuw = true ook voor schattingen. */
-  async vulPrijzen(opnieuw) {
-    let n = 0;
-    for (const { id } of ctx.t.boeken.filter(b => !b.zoeken && (b.bron === '' || (opnieuw && b.bron === 'schatting')))) {
-      const b = ctx.t.boeken.find(x => x.id === id); if (!b || !b.titel && !b.code) continue;
-      const p = await zoekPrijs(b, ctx.haal), nu = ctx.t.boeken.find(x => x.id === id);
-      // Intussen zelf ingevuld? Dan niet overschrijven.
-      if (!nu || nu.bron !== b.bron) continue;
-      if (p.bron !== 'schatting') n++;
-      if (p.waarde !== nu.waarde || p.bron !== nu.bron) { wijzigBoek(ctx.t, id, p); bewaar(); }
-    }
-    ververs();
-    return n;
+  vulPrijzen(opnieuw) {
+    return prijsBezig ??= (async () => {
+      let n = 0; const gehad = new Set(), kies = b => !gehad.has(b.id) && !b.zoeken && (b.titel || b.code) && (b.bron === '' || (opnieuw && b.bron === 'schatting'));
+      for (let b; (b = ctx.t.boeken.find(kies));) {
+        gehad.add(b.id);
+        const p = await zoekPrijs(b, ctx.haal), nu = ctx.t.boeken.find(x => x.id === b.id);
+        // Intussen zelf ingevuld? Dan niet overschrijven.
+        if (!nu || nu.bron !== b.bron) continue;
+        if (p.bron && p.bron !== 'schatting') n++;
+        if (p.waarde !== nu.waarde || p.bron !== nu.bron) { wijzigBoek(ctx.t, b.id, p); bewaar(); }
+        if (gehad.size % 5 === 0) ververs();
+      }
+      ververs();
+      return n;
+    })().finally(() => { prijsBezig = null; });
   },
   /** Zet ontbrekende delen op de wishlist en zoekt er daarna covers bij. */
   async wensDelen(voorbeeld, delen) {

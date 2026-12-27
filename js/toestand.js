@@ -6,13 +6,15 @@ export const SLEUTEL = 'boekenkast';
 export const SOORTEN = { boek: 'Boek', manga: 'Manga', comic: 'Comic' };
 /** Verhoog dit als de herkenning van reeksen beter wordt: boeken zonder reeks of deelnummer worden dan nog eens nagekeken. */
 export const REEKSVERSIE = 2;
-export const leeg = () => ({ v: 1, volgend: 1, boeken: [], laatsteBackup: null, leesdoel: null, sinds: 0, stilTot: null, kleuren: null, reeksVersie: REEKSVERSIE });
+/** Zelfde idee voor prijzen: schattingen worden dan opnieuw opgezocht. Wat je zelf invulde, blijft. */
+export const PRIJSVERSIE = 2;
+export const leeg = () => ({ v: 1, volgend: 1, boeken: [], laatsteBackup: null, leesdoel: null, sinds: 0, stilTot: null, kleuren: null, reeksVersie: REEKSVERSIE, prijsVersie: PRIJSVERSIE });
 
 export const STATEN = { '': 'Niet ingevuld', nieuw: 'Als nieuw', goed: 'Goed', gebruikt: 'Gebruikt', beschadigd: 'Beschadigd' };
 
 const tekst = (x, max = 500) => (typeof x === 'string' ? x.trim().slice(0, max) : '');
 const getal = (x, max) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= max ? x : null);
-const BRONNEN = ['zelf', 'bnf', 'apple', 'google', 'schatting'];
+const BRONNEN = ['zelf', 'winkel', 'tweedehands', 'uitgave', 'bnf', 'apple', 'google', 'schatting'];
 export const isDag = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && !Number.isNaN(Date.parse(d));
 const isFoto = s => typeof s === 'string' && /^f[a-z0-9]{1,40}$/.test(s);
 /** Maakt van losse gegevens altijd een volledig, geldig boek. */
@@ -33,9 +35,10 @@ export function lees(json) {
   const t = JSON.parse(json);
   if (t?.v !== 1 || !Array.isArray(t.boeken) || t.boeken.some(b => !b || typeof b !== 'object')) throw new Error('ongeldig');
   const boeken = t.boeken.map((b, i) => ({ ...maakBoek(b), id: i + 1 }));
+  if ((t.prijsVersie ?? 1) < PRIJSVERSIE) for (const b of boeken) if (['schatting', 'apple', 'google'].includes(b.bron)) b.bron = '';
   if ((t.reeksVersie ?? 1) < REEKSVERSIE) for (const b of boeken) if (!b.reeks || (b.reeksId && b.deel === null)) { b.reeksNa = false; if (b.reeksId) b.reeks = b.reeks.replace(/ boeken$/, ''); }
   return { v: 1, volgend: boeken.length + 1, boeken, laatsteBackup: isDag(t.laatsteBackup) ? t.laatsteBackup : null,
-    leesdoel: Number.isInteger(t.leesdoel) && t.leesdoel > 0 && t.leesdoel < 1e4 ? t.leesdoel : null, sinds: Number.isInteger(t.sinds) && t.sinds >= 0 ? t.sinds : 1, stilTot: isDag(t.stilTot) ? t.stilTot : null, kleuren: geldig(t.kleuren) ? { hoofd: t.kleuren.hoofd, tweede: t.kleuren.tweede } : null, reeksVersie: REEKSVERSIE };
+    leesdoel: Number.isInteger(t.leesdoel) && t.leesdoel > 0 && t.leesdoel < 1e4 ? t.leesdoel : null, sinds: Number.isInteger(t.sinds) && t.sinds >= 0 ? t.sinds : 1, stilTot: isDag(t.stilTot) ? t.stilTot : null, kleuren: geldig(t.kleuren) ? { hoofd: t.kleuren.hoofd, tweede: t.kleuren.tweede } : null, reeksVersie: REEKSVERSIE, prijsVersie: PRIJSVERSIE };
 }
 export const exporteer = t => JSON.stringify({ app: 'boekenkast', ...t });
 export const fotosInGebruik = t => new Set(t.boeken.map(b => b.foto).filter(Boolean));
@@ -165,6 +168,6 @@ export const filter = (boeken, zoek, soort, lees = 'alles') => {
 };
 const som = (boeken, f) => boeken.reduce((s, b) => s + Math.round((f(b) ?? 0) * 100), 0) / 100;
 export const totalen = boeken => ({ aantal: boeken.length, waarde: som(boeken, b => b.waarde), betaald: som(boeken, b => b.betaald), winkel: som(boeken, b => b.betaald ?? b.waarde),
-  zonder: boeken.filter(b => b.waarde === null).length, geschat: boeken.filter(b => b.waarde !== null && b.bron === 'schatting').length, gelezen: boeken.filter(b => b.gelezen).length, onbetaald: boeken.filter(b => b.betaald === null).length });
+  zonder: boeken.filter(b => b.waarde === null).length, geschat: boeken.filter(b => b.waarde !== null && (b.bron === 'schatting' || b.bron === '')).length, gelezen: boeken.filter(b => b.gelezen).length, onbetaald: boeken.filter(b => b.betaald === null).length });
 /** Boeken van een auteur. Alle ingetikte woorden moeten in de naam staan. */
 export const vanAuteur = (boeken, q) => { const w = norm(q).split(' ').filter(Boolean); return w.length ? boeken.filter(b => w.every(x => norm(b.auteurs).includes(x))) : []; };

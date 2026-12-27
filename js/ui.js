@@ -29,7 +29,7 @@ export function leesPrijs(s) {
   return /^\d{1,6}(\.\d{1,2})?$/.test(v) ? Number(v) : undefined;
 }
 export const prijsVeld = (waarde, eig = {}) => el('input', { type: 'text', inputmode: 'decimal', placeholder: '0,00', autocomplete: 'off', value: waarde === null || waarde === undefined ? '' : waarde.toFixed(2).replace('.', ','), ...eig });
-export const waardeTekst = b => (b.waarde === null ? 'Geen waarde' : `${b.bron === 'schatting' ? 'ca. ' : ''}${euro(b.waarde)}`);
+export const waardeTekst = b => (b.waarde === null ? 'Geen waarde' : `${b.bron === 'schatting' || b.bron === '' ? 'ca. ' : ''}${euro(b.waarde)}`);
 export const veld = (label, invoer) => el('label', { class: 'veld' }, el('span', {}, label), invoer);
 
 export function bevestigKnop(tekst, fn, eig = {}) {
