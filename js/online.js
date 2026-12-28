@@ -1,4 +1,4 @@
-import { isCode, maakCode, uitpakken, vingerafdruk } from './vriend.js';
+import { isCode, leesVolgers, maakCode, uitpakken, vingerafdruk, volgSleutel } from './vriend.js';
 
 // Publieke gegevens van het Firebase-project. Wat iemand mag, staat in firebase/regels.json.
 const SLEUTEL = 'AIzaSyBS4cDSf5cZu5dOoMpSlSkClJubIZk7E_4', DB = 'https://boekenkast-1f0ee-default-rtdb.europe-west1.firebasedatabase.app';
@@ -6,7 +6,7 @@ const PLEK = 'boekenkast-online', TIJD = { '.sv': 'timestamp' };
 const lees = (k, anders) => { try { return JSON.parse(localStorage.getItem(k)) ?? anders; } catch { return anders; } };
 const zet = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* geen plaats: dan zonder kopie */ } };
 
-export const ik = Object.assign({ uid: '', refresh: '', code: '', naam: '', laatst: '' }, lees(PLEK, {}));
+export const ik = Object.assign({ uid: '', refresh: '', code: '', naam: '', laatst: '', gevolgd: {}, gezien: [] }, lees(PLEK, {}));
 const bewaar = wat => { Object.assign(ik, wat); zet(PLEK, ik); };
 export const zetNaam = naam => bewaar({ naam: naam.trim().slice(0, 40) });
 
@@ -50,8 +50,26 @@ export async function deelKast(data, nieuw) {
 /** Haalt je kast weg voor iedereen. */
 export async function stopDelen() {
   const c = ik.code; if (!c) return;
-  await wis(`koopt/${c}`); await wis(`kasten/${c}`); bewaar({ code: '', laatst: '' });
+  await wis(`koopt/${c}`); await wis(`volgers/${c}`); await wis(`kasten/${c}`); bewaar({ code: '', laatst: '', gezien: [] }); zet(VOLG, null);
 }
+
+const VOLG = 'boekenkast-volgers';
+/** Wie jou volgt, zoals laatst opgehaald. */
+export const volgers = () => (ik.code ? leesVolgers(lees(VOLG, {})) : []);
+export async function haalVolgers() { const c = ik.code; if (!c) return; const r = await db(`volgers/${c}`); if (c === ik.code) zet(VOLG, r); }
+/** Onthoudt dat je het bericht over deze volgers zag. */
+export const zetGezien = l => { const nu = volgers(); bewaar({ gezien: [...new Set([...ik.gezien.filter(g => nu.some(x => g.startsWith(`${x.uid}|`))), ...l.map(volgSleutel)])] }); };
+
+let volgRij = Promise.resolve();
+/** Laat iedereen die je volgt weten dat je volgt, met je naam en, als je deelt, je code. Wie je niet meer volgt, wordt afgemeld. Wat mislukt, volgt de volgende keer. */
+export const meldVolgen = codes => (volgRij = volgRij.then(async () => {
+  const weg = Object.keys(ik.gevolgd).filter(c => !codes().includes(c)), staat = () => `${ik.uid}|${ik.naam}|${ik.code}`;
+  if (!weg.length && (!ik.naam || codes().every(c => ik.gevolgd[c] === staat()))) return;
+  await meldAan();
+  const doe = async (c, werk, waarde) => { try { await werk(); const { [c]: _, ...rest } = ik.gevolgd; bewaar({ gevolgd: waarde ? { ...rest, [c]: waarde } : rest }); } catch (e) { if (!e.status) throw e; } };
+  for (const c of weg) await doe(c, () => wis(`volgers/${c}/${ik.uid}`), null);
+  if (ik.naam) for (const c of codes()) { const s = staat(); if (ik.gevolgd[c] !== s) await doe(c, () => schrijf(`volgers/${c}/${ik.uid}`, { naam: ik.naam, bij: TIJD, ...(ik.code ? { code: ik.code } : {}) }), s); }
+}).catch(() => {}));
 
 const kopie = new Map(), koopt = new Map(), PRE = 'boekenkast-vriend-';
 /** De laatst opgehaalde kast van een vriend, ook zonder internet. */

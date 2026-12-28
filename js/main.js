@@ -14,7 +14,8 @@ import { zoekDelen } from './delen.js';
 import { taalVanReeks, tekenReeks } from './schermen/reeks.js';
 import { tekenLezen } from './schermen/lezen.js';
 import { inpakken } from './vriend.js';
-import { deelKast, haalKast, haalKopers, ik } from './online.js';
+import { deelKast, haalKast, haalKopers, haalVolgers, ik, meldVolgen } from './online.js';
+import { nieuws } from './schermen/volgers.js';
 import { tekenVriend, tekenVriendboek, tekenVrienden } from './schermen/vrienden.js';
 import { pasToe } from './schermen/kleuren.js';
 import { tekenMeer } from './schermen/meer.js';
@@ -49,6 +50,10 @@ const ctx = {
   netOpgehaald(code) { const nu = Date.now(), net = nu - (opgehaald.get(code) ?? 0) < 60000; if (!net) opgehaald.set(code, nu); return net; },
   deelStraks() { if (!ik.code) return; clearTimeout(deelKlok); deelKlok = setTimeout(() => deelKast(inpakken(ctx.t)).catch(() => {}), 4000); },
   async haalVrienden() { for (const v of ctx.t.vrienden) try { if (ctx.netOpgehaald(v.code)) continue; await haalKast(v.code); await haalKopers(v.code); } catch { opgehaald.delete(v.code); } },
+  meldVolgen: () => meldVolgen(() => ctx.t.vrienden.map(v => v.code)),
+  /** Kijkt of iemand je nieuw volgt. Geeft true als er iets opgehaald is. */
+  async haalVolgers() { if (!ik.code || ctx.netOpgehaald('volgers')) return false; try { await haalVolgers(); return true; } catch { opgehaald.delete('volgers'); return false; } },
+  async kijkVolgers() { const voor = nieuws(ctx).length; if (await ctx.haalVolgers() && nieuws(ctx).length !== voor) { ververs(); tekenNav(); } },
   scanNu() { ctx.ga('Scannen'); $('start-scan').click(); },
   haal: url => fetch(url, { signal: AbortSignal.timeout(8000), credentials: 'omit' }),
   opScan: () => scherm === 'Scannen' && open === null,
@@ -164,7 +169,11 @@ function teken() {
   stopScan();
   const root = $('app'); root.replaceChildren();
   if (open === 'vrienden') tekenVrienden(root, ctx); else if (typeof open === 'string' && open.startsWith('vriend:')) tekenVriend(root, ctx, open.slice(7)); else if (typeof open === 'string' && open.startsWith('vriendboek:')) tekenVriendboek(root, ctx, Number(open.slice(11))); else if (typeof open === 'string' && open.startsWith('reeks:')) tekenReeks(root, ctx, open.slice(6)); else if (open !== null) tekenBoek(root, ctx, open); else SCHERMEN[scherm](root, ctx);
-  $('nav').replaceChildren(...Object.keys(SCHERMEN).map(s => knop(s, () => ctx.ga(s), { 'aria-current': s === scherm && open === null ? 'page' : null })));
+  tekenNav();
+}
+function tekenNav() {
+  const n = nieuws(ctx).length;
+  $('nav').replaceChildren(...Object.keys(SCHERMEN).map(s => knop(s === 'Meer' && n ? [s, el('span', { class: 'teller', 'aria-label': n === 1 ? '1 nieuwe volger' : `${n} nieuwe volgers` }, String(n))] : s, () => ctx.ga(s), { 'aria-current': s === scherm && open === null ? 'page' : null })));
 }
 
 try { laad(); } catch { setTimeout(() => meld('Deze browser laat geen opslag toe. Je boeken worden niet bewaard.')); }
@@ -175,10 +184,14 @@ laadFotos(ctx.beschadigd || !ctx.t.boeken.length ? null : fotosInGebruik(ctx.t))
 ctx.vulAan();
 ctx.deelStraks();
 ctx.haalVrienden();
+ctx.meldVolgen();
+ctx.kijkVolgers();
 ctx.vulReeksen().then(n => { if (n) meld(`Reeksen nagekeken: ${n} ${n === 1 ? 'boek' : 'boeken'} aangepast.`); });
-addEventListener('online', () => { ctx.vulAan(); ctx.deelStraks(); ctx.haalVrienden(); });
+addEventListener('online', () => { ctx.vulAan(); ctx.deelStraks(); ctx.haalVrienden(); ctx.meldVolgen(); ctx.kijkVolgers(); });
 addEventListener('storage', e => { if (e.key === SLEUTEL && open === null) { laad(); pasToe(ctx.t.kleuren); teken(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && scherm === 'Scannen' && !ctx.scan && open === null) teken(); });
+// Een app op het beginscherm wordt vaak niet opnieuw gestart: ook bij terugkomen kijken.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { ctx.meldVolgen(); ctx.kijkVolgers(); } });
 navigator.storage?.persist?.().catch(() => {});
 
 if ('serviceWorker' in navigator) {

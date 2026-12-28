@@ -37,11 +37,19 @@ export function vergelijk(boeken) {
   };
 }
 export const vriendStatus = (boeken, boek) => vergelijk(boeken)(boek).status;
-/** Zet een boek van een vriend op je eigen wishlist. Heb je die reeks al onder een andere naam, dan krijgt het jouw naam. */
-export function neemOver(t, boek, info, op) {
+/** Zet een boek van een vriend op je eigen wishlist of in je collectie. Een aankoopdatum krijgt het niet, zodat de grafiek blijft kloppen. Heb je die reeks al onder een andere naam, dan krijgt het jouw naam. */
+export function neemOver(t, boek, info, op, lijst = 'wishlist') {
   const { klaar, ...i } = info ?? {}, reeks = (boek.reeksId && t.boeken.find(b => b.reeksId === boek.reeksId && b.reeks)?.reeks) || boek.reeks;
-  return voegToe(t, { titel: boek.titel, auteurs: boek.auteurs, reeks, deel: boek.deel, cover: boek.cover, code: boek.code, soort: boek.soort, reeksId: boek.reeksId, werk: boek.werk, ...i, info: klaar === true }, 'wishlist', op);
+  return voegToe(t, { titel: boek.titel, auteurs: boek.auteurs, reeks, deel: boek.deel, cover: boek.cover, code: boek.code, soort: boek.soort, reeksId: boek.reeksId, werk: boek.werk, ...i, info: klaar === true }, lijst, op);
 }
+
+/** Leest wie jou volgt, nieuwste eerst. Een volger zonder code deelt zelf geen kast. */
+export const leesVolgers = ruw => Object.entries(ruw && typeof ruw === 'object' ? ruw : {}).filter(([, x]) => x && typeof x === 'object')
+  .map(([uid, x]) => ({ uid, naam: (typeof x.naam === 'string' && x.naam.trim().slice(0, 40)) || 'Iemand', code: isCode(x.code) ? x.code : '', bij: Number(x.bij) || 0 })).sort((a, b) => b.bij - a.bij).slice(0, 500);
+export const volgSleutel = x => `${x.uid}|${x.code}`;
+/** Volgers waarover je nog geen bericht zag: 'vriend' (jij volgt al), 'volg' (kan je terugvolgen) of 'zonder' (deelt geen kast). */
+export const volgNieuws = (volgers, gezien, vriendcodes) => volgers.filter(x => (x.code ? !gezien.includes(volgSleutel(x)) : !gezien.some(g => g.startsWith(`${x.uid}|`))))
+  .map(x => ({ ...x, soort: !x.code ? 'zonder' : vriendcodes.includes(x.code) ? 'vriend' : 'volg' }));
 
 function hash(s) {
   let a = 0xdeadbeef, b = 0x41c6ce57;
