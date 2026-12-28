@@ -1,6 +1,7 @@
 import { el, knop, mut, cover, euro, meervoud, meld, bevestigKnop, veld, kaart, datumTekst, waardeTekst } from '../ui.js';
 import { grafiek } from './grafiek.js';
 import { herinnering } from './backup.js';
+import { volgKaart } from './volgers.js';
 import { SOORTEN, delenTekst, filter, naam, opWishlist, totalen } from '../toestand.js';
 import { SORTEER, sorteer } from '../sorteer.js';
 
@@ -47,6 +48,7 @@ export function tekenLijst(root, ctx, lijst) {
     el('p', {}, [meervoud(w.aantal, 'boek', 'boeken'), !wens && w.gelezen && `${w.gelezen} gelezen`, w.geschat && `${w.geschat} geschat`, w.zonder && `${w.zonder} zonder waarde`].filter(Boolean).join(' · ')),
     !wens && w.aantal > 0 && el('p', { class: 'betaald' }, `Zelf betaald: ${euro(w.betaald)}${w.onbetaald ? ` (${w.onbetaald} niet ingevuld)` : ''}`),
     knop('Scan een boek', () => ctx.scanNu(), { class: 'hoofd' })));
+  const volg = !wens && volgKaart(ctx); if (volg) root.append(volg);
   if (!alle.length) {
     root.append(kaart(el('h3', {}, wens ? 'Je wishlist is leeg' : 'Je collectie is leeg'), mut(wens ? 'Scan een boek in de winkel en tik op Wishlist.' : 'Scan een boek om te beginnen.')));
     return;

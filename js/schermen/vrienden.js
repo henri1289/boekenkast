@@ -1,10 +1,11 @@
 import { bevestigKnop, cover, datumTekst, el, kaart, knop, meervoud, meld, mut, veld } from '../ui.js';
 import { zoekDelen } from '../delen.js';
-import { bundel, delenTekst, filter, naam } from '../toestand.js';
+import { bundel, delenTekst, filter, naam, wijzigBoek } from '../toestand.js';
 import { sorteer } from '../sorteer.js';
 import { zoekInfoOpTitel } from '../info.js';
 import { inpakken, koopSleutel, leesVriendcode, neemOver, toonCode, vergelijk, vriendStatus } from '../vriend.js';
-import { deelKast, haalKast, haalKopers, ik, kopers, stopDelen, vergeet, vriendKast, zetKoop, zetNaam } from '../online.js';
+import { bol, volg, volgKaart, volgTerug } from './volgers.js';
+import { deelKast, haalKast, haalKopers, volgers, ik, kopers, stopDelen, vergeet, vriendKast, zetKoop, zetNaam } from '../online.js';
 import { taalVanReeks } from './reeks.js';
 
 const fout = e => meld(e?.status ? 'Dat lukte niet. Probeer het straks opnieuw.' : 'Geen verbinding. Probeer het opnieuw als je internet hebt.');
@@ -12,32 +13,42 @@ const fout = e => meld(e?.status ? 'Dat lukte niet. Probeer het straks opnieuw.'
 const metWacht = async (k, werk) => { k.disabled = true; try { await werk(); } catch (e) { fout(e); } finally { k.disabled = false; } };
 const dagVan = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
+const volgtMij = code => volgers().some(x => x.code === code);
 export function tekenVrienden(root, ctx) {
-  const mijn = el('input', { type: 'text', autocomplete: 'nickname', maxlength: 40, placeholder: 'Bv. Lotte', value: ik.naam, onchange: () => { zetNaam(mijn.value); ctx.deelStraks(); } });
+  const mijn = el('input', { type: 'text', autocomplete: 'nickname', maxlength: 40, placeholder: 'Bv. Lotte', value: ik.naam, onchange: () => { zetNaam(mijn.value); ctx.deelStraks(); ctx.meldVolgen(); } });
   const naamKlaar = () => { zetNaam(mijn.value); if (ik.naam) return true; meld('Vul eerst je naam in. Die zien je vrienden.'); mijn.focus(); return false; };
   const code = el('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'ABCDE-FGHJK' });
   const stuur = async () => {
     const tekst = `Mijn Boekenkast-code: ${toonCode(ik.code)} \n\nVoeg me toe in de app via Meer, Vrienden.\nNog geen app? Open deze link in Safari en zet hem op je beginscherm:\n${location.origin}${location.pathname}`;
     try { if (navigator.share) { await navigator.share({ text: tekst }); return; } await navigator.clipboard.writeText(tekst); meld('Bericht gekopieerd. Plak het bij je vriend.'); } catch (e) { if (e?.name !== 'AbortError') meld(`Je code is ${toonCode(ik.code)}.`); }
   };
-  const aan = nieuw => e => { if (naamKlaar()) metWacht(e.currentTarget, async () => { if (nieuw) await stopDelen(); await deelKast(inpakken(ctx.t), true); ctx.teken(); meld(nieuw ? 'Je hebt een nieuwe code. De oude werkt niet meer.' : 'Je kast is gedeeld. Stuur je code door.'); }); };
+  const aan = nieuw => e => { if (naamKlaar()) metWacht(e.currentTarget, async () => { if (nieuw) await stopDelen(); await deelKast(inpakken(ctx.t), true); ctx.meldVolgen(); ctx.teken(); meld(nieuw ? 'Je hebt een nieuwe code. De oude werkt niet meer.' : 'Je kast is gedeeld. Stuur je code door.'); }); };
   const voegToe = e => {
     e.preventDefault(); if (!naamKlaar()) return;
     const c = leesVriendcode(code.value), k = e.target.querySelector('button');
     if (!c) { meld('Dit is geen geldige code. Ze heeft 10 tekens, zoals ABCDE-FGHJK.'); code.focus(); return; }
     if (c === ik.code) { meld('Dat is je eigen code.'); return; }
     if (ctx.t.vrienden.some(v => v.code === c)) { ctx.open(`vriend:${c}`); return; }
-    metWacht(k, async () => { const v = await haalKast(c); if (!v) { meld('Geen kast gevonden met deze code. Kijk ze na, of vraag een nieuwe.'); return; } ctx.wijzig(t => { t.vrienden.push({ code: c, naam: v.naam }); }, true); haalKopers(c).catch(() => {}); ctx.teken(); meld(`${v.naam} is toegevoegd.`); });
+    metWacht(k, async () => { const v = await volg(ctx, c); if (!v) { meld('Geen kast gevonden met deze code. Kijk ze na, of vraag een nieuwe.'); return; } ctx.teken(); meld(volgtMij(c) ? `Jij en ${v.naam} zijn nu vrienden.` : `Je volgt ${v.naam}. Je vriend krijgt daar een bericht van.`); });
   };
-  const rij = v => { const k = vriendKast(v.code), wens = k?.boeken.filter(b => b.lijst === 'wishlist').length ?? 0; return knop([el('span', { class: 'bol', 'aria-hidden': 'true' }, [...(k?.naam ?? v.naam)][0]?.toUpperCase() ?? '?'), el('span', {}, el('b', {}, k?.naam ?? v.naam), el('small', {}, k ? `${meervoud(k.boeken.length - wens, 'boek', 'boeken')} · ${wens} op de wishlist` : 'Deelt nu geen kast'))], () => ctx.open(`vriend:${v.code}`), { class: 'boekrij vriendrij' }); };
+  const rij = v => { const k = vriendKast(v.code), wens = k?.boeken.filter(b => b.lijst === 'wishlist').length ?? 0; return knop([bol(k?.naam ?? v.naam), el('span', {}, el('b', {}, k?.naam ?? v.naam), el('small', {}, k ? `${meervoud(k.boeken.length - wens, 'boek', 'boeken')} · ${wens} op de wishlist` : 'Deelt nu geen kast'), ik.code && el('small', {}, volgtMij(v.code) ? '✓ Jullie volgen elkaar' : 'Volgt jou nog niet'))], () => ctx.open(`vriend:${v.code}`), { class: 'boekrij vriendrij' }); };
+  const deelVak = kop => kaart(el('h3', {}, kop), mut('Je krijgt een code die je aan vrienden geeft. Wie jij volgt, krijgt ze vanzelf, om je terug te volgen. Zij zien dan je titels, reeksen, covers en wishlist. Je prijzen, notities, foto’s en wie iets leende blijven privé. Je kunt altijd stoppen.'), knop('Delen aanzetten', aan(false), { class: 'hoofd' }));
+  // Volgers en vrienden staan in een eigen vak, zodat een nieuwe volger verschijnt zonder dat je getypte code verdwijnt.
+  const lijst = el('div'), tekenLijst = () => {
+    const terug = volgers().filter(x => !ctx.t.vrienden.some(v => v.code === x.code));
+    lijst.replaceChildren(...[!ik.code && ctx.t.vrienden.length > 0 && deelVak('Je vrienden zien jouw boeken nog niet'),
+      volgKaart(ctx), ctx.t.vrienden.length > 0 && kaart(el('h3', {}, 'Mijn vrienden'), ctx.t.vrienden.map(rij)),
+      terug.length > 0 && kaart(el('h3', {}, 'Volgt jou'), terug.map(x => el('div', { class: 'volger' }, bol(x.naam), el('div', {}, el('b', {}, x.naam), x.code ? el('div', { class: 'acties' }, volgTerug(ctx, x)) : mut('Deelt zelf nog geen boeken.')))))].filter(Boolean));
+  };
+  tekenLijst(); ctx.haalVolgers().then(n => { if (n && lijst.isConnected) tekenLijst(); });
   root.append(...[knop('‹ Terug', () => ctx.terug(), { class: 'terug' }), el('h1', {}, 'Vrienden'),
     kaart(veld('Jouw naam (zien je vrienden)', mijn)),
-    ctx.t.vrienden.length > 0 && kaart(el('h3', {}, 'Mijn vrienden'), ctx.t.vrienden.map(rij)),
-    kaart(el('h3', {}, 'Vriend toevoegen'), mut('Plak de code die je van een vriend kreeg.'), el('form', { class: 'zij', onsubmit: voegToe }, veld('Vriendencode', code), el('button', { class: 'link' }, 'Voeg toe'))),
-    ik.code ? kaart(el('h3', {}, 'Mijn kast is gedeeld'), el('p', { class: 'code' }, toonCode(ik.code)), mut('Wie deze code heeft, ziet je titels, reeksen, covers en wishlist. Je prijzen, notities, foto’s en wie iets leende blijven privé.'), knop('Code doorsturen', stuur, { class: 'hoofd' }),
+    lijst,
+    kaart(el('h3', {}, 'Vriend toevoegen'), mut('Plak de code die je van een vriend kreeg. Je vriend ziet dan dat je volgt en kan je terugvolgen.'), el('form', { class: 'zij', onsubmit: voegToe }, veld('Vriendencode', code), el('button', { class: 'link' }, 'Voeg toe'))),
+    ik.code ? kaart(el('h3', {}, 'Mijn kast is gedeeld'), el('p', { class: 'code' }, toonCode(ik.code)), mut('Wie deze code heeft, ziet je titels, reeksen, covers en wishlist. Ook wie jij volgt, krijgt je code, om je terug te volgen. Je prijzen, notities, foto’s en wie iets leende blijven privé.'), knop('Code doorsturen', stuur, { class: 'hoofd' }),
       bevestigKnop('Nieuwe code (oude werkt niet meer)', function (e) { aan(true)({ currentTarget: e?.currentTarget ?? {} }); }, { class: 'stil' }),
-      bevestigKnop('Stoppen met delen', () => metWacht({}, async () => { await stopDelen(); ctx.teken(); meld('Je kast is niet meer gedeeld.'); }), { class: 'stil weg' }))
-      : kaart(el('h3', {}, 'Mijn kast delen'), mut('Je krijgt een code die je aan vrienden geeft. Zij zien dan je titels, reeksen, covers en wishlist. Je prijzen, notities, foto’s en wie iets leende blijven privé. Je kunt altijd stoppen.'), knop('Delen aanzetten', aan(false), { class: 'hoofd' }))].filter(Boolean));
+      bevestigKnop('Stoppen met delen', () => metWacht({}, async () => { await stopDelen(); ctx.meldVolgen(); ctx.teken(); meld('Je kast is niet meer gedeeld.'); }), { class: 'stil weg' }))
+      : ctx.t.vrienden.length === 0 && deelVak('Mijn kast delen')].filter(Boolean));
 }
 
 /** Knop "Ik koop dit", met wie het al koopt. De vriend zelf kan dit niet zien. */
@@ -56,15 +67,16 @@ const bekeken = [];
 const toonBoek = (ctx, code, b) => ctx.open(`vriendboek:${bekeken.push({ code, b, info: null }) - 1}`);
 const onderschrift = b => [b.reeks && (b.deel ?? null) !== null && `${b.reeks} ${String(b.deel).replace('.', ',')}`, b.auteurs].filter(Boolean).join(' · ');
 
-/** Een boek van een vriend: info, of jij het ook hebt, en op je eigen wishlist zetten. */
+/** Een boek van een vriend: info, of jij het ook hebt, en in je eigen collectie of wishlist zetten. */
 export function tekenVriendboek(root, ctx, nr) {
   const x = bekeken[nr], v = x && ctx.t.vrienden.find(y => y.code === x.code); if (!v) { ctx.terug(); return; }
   const { b, code } = x, k = vriendKast(code), wie = k?.naam ?? v.naam, bij = vergelijk(k?.boeken ?? [])(b).status, stand = el('div'), info = kaart();
   const tekenStand = () => {
     const mijn = vergelijk(ctx.t.boeken)(b);
+    const heb = () => { ctx.wijzig(t => { if (mijn.status === 'wens') wijzigBoek(t, mijn.b.id, { lijst: 'collectie', gekocht: null }); else neemOver(t, b, x.info, ctx.vandaag(), 'collectie'); }, true); tekenStand(); ctx.vulExtra(); meld(`"${naam(b)}" staat in je collectie.`); };
     stand.replaceChildren(...mijn.status === 'heb' ? [kaart(el('span', { class: 'merk heb' }, bij === 'heb' ? '✓ Jullie hebben dit allebei' : '✓ Jij hebt dit'), knop('Mijn exemplaar bekijken', () => ctx.open(mijn.b.id), { class: 'link' }))]
-      : mijn.status === 'wens' ? [kaart(el('span', { class: 'merk wens' }, 'Staat op jouw wishlist'), knop('Bekijken op mijn wishlist', () => ctx.open(mijn.b.id), { class: 'link' }))]
-        : [knop('Op mijn wishlist zetten', () => { ctx.wijzig(t => neemOver(t, b, x.info, ctx.vandaag()), true); tekenStand(); ctx.vulExtra(); meld(`"${naam(b)}" staat op je wishlist.`); }, { class: 'hoofd' })]);
+      : mijn.status === 'wens' ? [kaart(el('span', { class: 'merk wens' }, 'Staat op jouw wishlist'), knop('Bekijken op mijn wishlist', () => ctx.open(mijn.b.id), { class: 'link' }), knop('Ik heb dit boek al', heb, { class: 'hoofd' }))]
+        : [el('div', { class: 'twee' }, knop('Ik heb dit boek', heb, { class: 'hoofd' }), knop('Op mijn wishlist', () => { ctx.wijzig(t => neemOver(t, b, x.info, ctx.vandaag()), true); tekenStand(); ctx.vulExtra(); meld(`"${naam(b)}" staat op je wishlist.`); }, { class: 'link' }))]);
   };
   const tekenInfo = () => {
     const i = x.info, feiten = i && [i.paginas && meervoud(i.paginas, 'pagina', "pagina's"), i.jaar && `uitgegeven in ${i.jaar}`].filter(Boolean).join(' · ');
@@ -90,7 +102,7 @@ const stand = new Map();
 export function tekenVriend(root, ctx, code) {
   const v = ctx.t.vrienden.find(x => x.code === code); if (!v) { ctx.terug(); return; }
   const k = vriendKast(code), st = stand.get(code) ?? { tab: 'wishlist', zoek: '', delen: new Map() }; stand.set(code, st);
-  const weg = bevestigKnop('Vriend verwijderen', () => { ctx.wijzig(t => { t.vrienden = t.vrienden.filter(x => x.code !== code); }, true); vergeet(code); ctx.terug(); meld(`${v.naam} is verwijderd.`); }, { class: 'stil weg' });
+  const weg = bevestigKnop('Vriend verwijderen', () => { ctx.wijzig(t => { t.vrienden = t.vrienden.filter(x => x.code !== code); }, true); vergeet(code); ctx.meldVolgen(); ctx.terug(); meld(`${v.naam} is verwijderd.`); }, { class: 'stil weg' });
   const inhoud = el('div'), nieuws = el('p', { class: 'mut' });
   const ikHeb = vergelijk(ctx.t.boeken);
   const rij = b => { const s = ikHeb(b).status; return el('div', { class: 'vrij' }, knop([cover(b), el('span', {}, el('b', {}, naam(b)), el('small', {}, onderschrift(b)), s !== 'nee' && el('small', {}, s === 'heb' ? 'Jij hebt dit zelf ook' : 'Staat ook op jouw wishlist'))], () => toonBoek(ctx, code, b), { class: 'boekrij' }), koopVak(code, b)); };
@@ -125,6 +137,7 @@ export function tekenVriend(root, ctx, code) {
   const tabs = Object.keys(TABS).map(id => knop(TABS[id], () => { st.tab = id; tabs.forEach((x, i) => x.setAttribute('aria-pressed', String(Object.keys(TABS)[i] === id))); teken(); }, { 'aria-pressed': String(st.tab === id) }));
   const wens = k?.boeken.filter(b => b.lijst === 'wishlist').length ?? 0;
   root.append(...[knop('‹ Terug', () => ctx.terug(), { class: 'terug' }), el('h1', {}, k?.naam ?? v.naam), k ? mut(`${meervoud(k.boeken.length - wens, 'boek', 'boeken')} · ${wens} op de wishlist`, k.bij > 0 && ` · bijgewerkt ${datumTekst(dagVan(k.bij))}`) : kaart(mut(`${v.naam} deelt nu geen kast, of je hebt ze nog niet kunnen ophalen.`)), nieuws,
+    ik.code && !volgtMij(code) && mut(`${k?.naam ?? v.naam} volgt jou nog niet terug.`), !ik.code && knop('Jouw boeken ook delen', () => ctx.open('vrienden'), { class: 'link' }),
     k && el('div', { class: 'seg' }, tabs), inhoud, weg].filter(Boolean));
   teken();
   // Eerst de kopie tonen, dan vernieuwen. Alleen hertekenen als er echt iets veranderd is.
