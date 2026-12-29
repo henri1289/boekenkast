@@ -5,6 +5,7 @@ import { andereUitgave, koop, naam, voegExemplaar, voegToe, wijzigBoek, zoekCode
 import { tekenTitels, titelVeld } from './zoektitel.js';
 import { vriendenKaart } from './vrienden.js';
 import { leesFoto, startCamera } from '../camera.js';
+import { zoekBijBarcode } from '../opzoek.js';
 
 let stop = null, beurt = 0, langer = false;
 export function stopScan() { beurt++; stop?.(); stop = null; }
@@ -28,7 +29,10 @@ function verwerk(ctx, code) {
 }
 
 async function zoekWaarde(ctx, s) {
-  s.waarde = await zoekPrijs({ ...s.uitslag.boek, code: s.code }, ctx.haal);
+  const voor = s.uitslag, w = await zoekPrijs({ ...voor.boek, code: s.code }, ctx.haal);
+  // Intussen een ander boek gekozen? Dan hoort deze waarde daar niet bij.
+  if (s.uitslag !== voor) return;
+  s.waarde = w;
   // Alleen de tekst bijwerken: opnieuw tekenen zou het toetsenbord sluiten.
   if (s.waardeVeld) s.waardeVeld.textContent = waardeZin(s);
 }
@@ -40,6 +44,17 @@ function kiesTitel(ctx, boek) {
   ctx.teken(); scrollTo(0, 0);
   zoekWaarde(ctx, ctx.scan);
 }
+
+/** Onbekende barcode, vaak een nieuwe uitgave: zoek het boek op titel en koppel het aan deze barcode. */
+function opTitel(ctx, s) {
+  const herteken = () => { if (ctx.scan === s && ctx.opScan() && !s.net) { const y = scrollY; ctx.teken(); scrollTo(0, y); } };
+  document.activeElement?.blur(); const z = s.titels = { bezig: true, status: '', lijst: [] }; herteken();
+  zoekBijBarcode(s.titel, s.auteurs, ctx.haal).then(r => { if (s.titels !== z) return; Object.assign(z, r, { bezig: false }); herteken(); });
+}
+function kiesBij(ctx, s, boek) { s.eerst = s.uitslag; s.uitslag = { status: 'gevonden', boek }; s.waarde = null; ctx.teken(); scrollTo(0, 0); zoekWaarde(ctx, s); }
+const titelResultaten = (ctx, s) => { const z = s.titels; return !z ? null : z.bezig ? el('p', { class: 'laadt', role: 'status' }, 'Zoeken…')
+  : z.lijst.length ? [el('h3', { class: 'tussen' }, 'Tik op jouw boek'), z.lijst.map(b => knop([cover(b), el('span', {}, el('b', {}, naam(b)), b.auteurs && el('small', {}, b.auteurs))], () => kiesBij(ctx, s, b), { class: 'boekrij' })), mut('Staat het er niet bij? Bewaar het dan met wat je zelf invulde.')]
+    : mut(z.status === 'offline' ? 'Zoeken lukt nu niet. Probeer het straks opnieuw.' : 'Niets gevonden. Kijk de titel na, of bewaar het boek zoals het is.'); };
 
 const waardeZin = s => (s.waarde ? `Waarde: ${waardeTekst(s.waarde)} (${BRONNAAM[s.waarde.bron]})` : 'Waarde opzoeken…');
 
@@ -115,8 +130,9 @@ function resultaat(ctx) {
   uit.push(kaart(
     gevonden ? el('div', { class: 'boekrij' }, cover(boek), el('span', {}, el('b', {}, naam(boek)), boek.auteurs && el('small', {}, boek.auteurs), boek.uitgever && el('small', {}, boek.uitgever)))
       : s.bezig ? el('p', { class: 'laadt' }, 'Boekgegevens opzoeken…')
-        : [mut(s.uitslag?.status === 'offline' ? 'Opzoeken lukt nu niet. Je kunt het boek wel bewaren; de app zoekt de gegevens later op.' : 'Geen gegevens gevonden. Vul zelf de titel en auteur in.'), veld('Titel', titel), veld('Auteur (mag leeg)', auteurs)],
-    s.code && el('small', { class: 'mut' }, `Barcode ${s.code}`), gevonden && s.waardeVeld, veld('Winkelprijs of wat je betaalde in € (mag leeg)', prijs),
+        : [mut(s.uitslag?.status === 'offline' ? 'Opzoeken lukt nu niet. Je kunt het boek wel bewaren; de app zoekt de gegevens later op.' : 'Deze barcode is niet bekend, misschien is het een nieuwe uitgave. Tik de titel in, dan zoekt de app het boek.'),
+          el('form', { onsubmit: e => { e.preventDefault(); if (!titel.value.trim()) { meld('Vul eerst de titel in.'); titel.focus(); return; } opTitel(ctx, s); } }, veld('Titel', titel), veld('Auteur (mag leeg)', auteurs), el('button', { class: 'link' }, 'Zoek dit boek')), titelResultaten(ctx, s)],
+    s.code && el('small', { class: 'mut' }, `Barcode ${s.code}`), s.eerst && gevonden && knop('Toch een ander boek', () => { s.uitslag = s.eerst; s.eerst = null; s.waarde = s.waardeVeld = null; ctx.teken(); }, { class: 'stil' }), gevonden && s.waardeVeld, veld('Winkelprijs of wat je betaalde in € (mag leeg)', prijs),
     el('label', { class: 'vink' }, al, 'Ik heb dit al langer (niet in de grafiek)'),
     el('div', { class: 'twee' }, knop('Toevoegen', zet('collectie'), { class: 'hoofd' }), knop('Wishlist', zet('wishlist'), { class: 'link' }))),
   s.code ? knop('Niet bewaren, volgende scannen', () => volgende.click(), { class: 'stil' }) : knop('Terug naar de resultaten', () => ctx.terug(), { class: 'stil' }));
