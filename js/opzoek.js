@@ -114,6 +114,14 @@ export async function zoekTitel(q, haal) {
   // Open Library kent van vertalingen vaak de ondertitel niet, en vindt dan niets.
   try { const a = await haal(appleUrl(q)); if (!a.ok) return r; const lijst = uniekeLijst([...r.lijst, ...leesApple(await a.json(), q, kortTekst)]); return { status: lijst.length ? 'gevonden' : r.status, lijst }; } catch { return r; }
 }
+/** Zoekt het boek bij een onbekende barcode. Met de auteur erbij vindt een tikfout soms niets, dan volstaat de titel. */
+export async function zoekBijBarcode(titel, auteurs, haal) {
+  const t = titel.trim(), a = auteurs.trim(), w = norm(a).split(' ').filter(x => x.length > 2);
+  let r = await zoekTitel(`${t} ${a}`.trim(), haal);
+  if (a && !r.lijst.length) r = await zoekTitel(t, haal);
+  const punten = b => { const x = norm(b.titel), q = norm(t); return (x === q ? 4 : x.startsWith(q) ? 2 : 0) + (w.some(y => norm(b.auteurs).split(' ').includes(y)) ? 1 : 0); };
+  return { ...r, lijst: [...r.lijst].sort((x, y) => punten(y) - punten(x)).slice(0, 6) };
+}
 const uniekeLijst = l => { const m = new Map(); for (const b of l) { const k = `${norm(b.titel)}|${norm(b.auteurs.split(',')[0])}`; if (!m.has(k) || (!m.get(k).cover && b.cover)) m.set(k, b); } return [...m.values()]; };
 /** Zoekt in de Nederlandse bibliotheek, ook met een tikfout. Traag: haal moet een minuut geduld hebben. */
 export async function zoekBibliotheek(q, haal, snel = haal) {
